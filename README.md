@@ -9,6 +9,7 @@ A comprehensive Fabric mod for Minecraft 1.21.1 that integrates advanced network
 
 ## Commands
 `/socketguard help` - View a color-coded legend of the telemetry data displayed on screen.
+`/socketguard toggle` - Toggle the visibility of the SocketGuard HUD.
 
 ## Building from source
 This project uses the Gradle wrapper and the Fabric Loom toolchain.
