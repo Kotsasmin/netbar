@@ -22,10 +22,17 @@ public class InGameHudMixin {
         
         if (!tm.showHud) return;
 
-        String rawGroup1 = "RTT 13.5±10.2ms | MSS jumbo (8948/5774 adv:8948) | CWND 517.5 KB | Buf S:32.0 MB R:32.0 MB | 38387 KB/s | Alloc 621.8 MB/s | CPU 9.6%" + 
-            (tm.sndbufCap ? " | ⚠ sndbuf cap" : "") + (tm.flyTicks > 0 ? " | fly:" + tm.flyTicks : "");
+        String actualText = "RTT " + String.format("%.1f", tm.rtt) + String.format("±%.1f", tm.rttVariance) + "ms"
+            + " | MSS " + tm.mss
+            + " | CWND " + String.format("%.1f MB", tm.cwndKb / 1024.0)
+            + " | Buf S:" + String.format("%.1f MB", tm.bufSendMb) + " R:" + String.format("%.1f MB", tm.bufRecvMb)
+            + " | " + String.format("%d KB/s", tm.throughputKbps)
+            + " | Alloc " + String.format("%.1f MB/s", tm.allocMbPerSec)
+            + " | CPU " + String.format("%.1f%%", tm.cpuPercentage)
+            + (tm.sndbufCap ? " | ⚠ sndbuf cap" : "")
+            + (tm.flyTicks > 0 ? " | fly:" + tm.flyTicks : "");
 
-        int textWidth = tr.width(rawGroup1);
+        int textWidth = tr.width(actualText);
         int x = (width - textWidth) / 2;
 
         int currentX = x;
