@@ -10,22 +10,41 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: checkout repository
+      - name: checkout master
         uses: actions/checkout@v4
+        with:
+          ref: master
+          path: master_branch
+      - name: checkout 1.20.x
+        uses: actions/checkout@v4
+        with:
+          ref: 1.20.x
+          path: 1.20_branch
       - name: setup jdk
         uses: actions/setup-java@v4
         with:
           java-version: '21'
           distribution: 'microsoft'
-      - name: make gradle wrapper executable
-        run: chmod +x ./gradlew
-      - name: build
-        run: ./gradlew build
+      - name: build master
+        run: |
+          cd master_branch
+          chmod +x ./gradlew
+          ./gradlew build
+          mv build/libs/socketguard-1.0.0.jar build/libs/socketguard-1.21-1.0.0.jar
+      - name: build 1.20.x
+        run: |
+          cd 1.20_branch
+          chmod +x ./gradlew
+          ./gradlew build
+          mv build/libs/socketguard-1.0.0.jar build/libs/socketguard-1.20-1.0.0.jar
       - name: capture build artifacts
         uses: actions/upload-artifact@v4
         with:
           name: SocketGuard-Artifact
           path: |
-            build/libs/*.jar
-            !build/libs/*-sources.jar
-            !build/libs/*-dev.jar
+            master_branch/build/libs/*.jar
+            1.20_branch/build/libs/*.jar
+            !master_branch/build/libs/*-sources.jar
+            !master_branch/build/libs/*-dev.jar
+            !1.20_branch/build/libs/*-sources.jar
+            !1.20_branch/build/libs/*-dev.jar
