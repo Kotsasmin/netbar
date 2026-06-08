@@ -1,4 +1,4 @@
-package com.example.socketguard.mixin;
+package com.kotsasmin.socketguard.mixin;
 
 import net.minecraft.network.Connection;
 import io.netty.channel.Channel;
@@ -25,7 +25,7 @@ public abstract class ConnectionMixin {
                 @Override
                 public void channelRead(ChannelHandlerContext ctx, Object msg) throws Exception {
                     if (msg instanceof ByteBuf) {
-                        com.example.socketguard.telemetry.TelemetryManager.getInstance().bytesReceived += ((ByteBuf) msg).readableBytes();
+                        com.kotsasmin.socketguard.telemetry.TelemetryManager.getInstance().bytesReceived += ((ByteBuf) msg).readableBytes();
                     }
                     super.channelRead(ctx, msg);
                 }
@@ -33,7 +33,7 @@ public abstract class ConnectionMixin {
                 @Override
                 public void write(ChannelHandlerContext ctx, Object msg, ChannelPromise promise) throws Exception {
                     if (msg instanceof ByteBuf) {
-                        com.example.socketguard.telemetry.TelemetryManager.getInstance().bytesSent += ((ByteBuf) msg).readableBytes();
+                        com.kotsasmin.socketguard.telemetry.TelemetryManager.getInstance().bytesSent += ((ByteBuf) msg).readableBytes();
                     }
                     super.write(ctx, msg, promise);
                 }

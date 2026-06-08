@@ -1,7 +1,7 @@
-package com.example.socketguard.client;
+package com.kotsasmin.socketguard.client;
 
-import com.example.socketguard.command.SocketGuardCommand;
-import com.example.socketguard.telemetry.TelemetryManager;
+import com.kotsasmin.socketguard.command.SocketGuardCommand;
+import com.kotsasmin.socketguard.telemetry.TelemetryManager;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;

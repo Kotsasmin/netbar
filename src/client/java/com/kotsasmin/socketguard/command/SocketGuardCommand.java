@@ -1,4 +1,4 @@
-package com.example.socketguard.command;
+package com.kotsasmin.socketguard.command;
 
 import com.mojang.brigadier.CommandDispatcher;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
@@ -45,9 +45,9 @@ public class SocketGuardCommand {
             )
             .then(ClientCommandManager.literal("toggle")
                 .executes(context -> {
-                    com.example.socketguard.telemetry.TelemetryManager.getInstance().showHud = !com.example.socketguard.telemetry.TelemetryManager.getInstance().showHud;
+                    com.kotsasmin.socketguard.telemetry.TelemetryManager.getInstance().showHud = !com.kotsasmin.socketguard.telemetry.TelemetryManager.getInstance().showHud;
                     context.getSource().sendFeedback(Component.literal("SocketGuard HUD: ").withStyle(ChatFormatting.GOLD)
-                        .append(Component.literal(com.example.socketguard.telemetry.TelemetryManager.getInstance().showHud ? "Enabled" : "Disabled").withStyle(com.example.socketguard.telemetry.TelemetryManager.getInstance().showHud ? ChatFormatting.GREEN : ChatFormatting.RED)));
+                        .append(Component.literal(com.kotsasmin.socketguard.telemetry.TelemetryManager.getInstance().showHud ? "Enabled" : "Disabled").withStyle(com.kotsasmin.socketguard.telemetry.TelemetryManager.getInstance().showHud ? ChatFormatting.GREEN : ChatFormatting.RED)));
                     return 1;
                 })
             )

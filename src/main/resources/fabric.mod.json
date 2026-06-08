@@ -16,10 +16,10 @@
 	"environment": "*",
 	"entrypoints": {
 		"main": [
-			"com.example.socketguard.SocketGuardMod"
+			"com.kotsasmin.socketguard.SocketGuardMod"
 		],
 		"client": [
-			"com.example.socketguard.client.SocketGuardClient"
+			"com.kotsasmin.socketguard.client.SocketGuardClient"
 		]
 	},
 	"mixins": [

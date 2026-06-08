@@ -1,4 +1,4 @@
-package com.example.socketguard.telemetry;
+package com.kotsasmin.socketguard.telemetry;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -170,7 +170,7 @@ public class TelemetryManager {
 
             net.minecraft.network.Connection conn = client.getConnection().getConnection();
             if (conn != null) {
-                io.netty.channel.Channel channel = ((com.example.socketguard.mixin.ConnectionAccessor) conn).getChannel();
+                io.netty.channel.Channel channel = ((com.kotsasmin.socketguard.mixin.ConnectionAccessor) conn).getChannel();
                 if (channel != null) {
                     tcpOpen = channel.isOpen();
                     sndbufCap = !channel.isWritable();

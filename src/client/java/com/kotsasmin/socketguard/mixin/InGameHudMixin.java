@@ -1,6 +1,6 @@
-package com.example.socketguard.mixin;
+package com.kotsasmin.socketguard.mixin;
 
-import com.example.socketguard.telemetry.TelemetryManager;
+import com.kotsasmin.socketguard.telemetry.TelemetryManager;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.Gui;

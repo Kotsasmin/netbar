@@ -1,4 +1,4 @@
-package com.example.socketguard.mixin;
+package com.kotsasmin.socketguard.mixin;
 
 import net.minecraft.network.Connection;
 import io.netty.channel.Channel;

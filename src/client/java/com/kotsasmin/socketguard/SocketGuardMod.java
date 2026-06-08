@@ -1,4 +1,4 @@
-package com.example.socketguard;
+package com.kotsasmin.socketguard;
 
 import net.fabricmc.api.ModInitializer;
 import org.slf4j.Logger;
