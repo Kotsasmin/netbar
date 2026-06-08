@@ -35,6 +35,7 @@ public class TelemetryManager {
     // Hardware stats
     public double allocMbPerSec = 0.0;
     public double cpuPercentage = 0.0;
+    public double ramUsageMb = 0.0;
 
     // Player stats
     public double speedBps = 0.0;
@@ -93,6 +94,8 @@ public class TelemetryManager {
 
         // Memory Alloc/s
         long currentMem = Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory();
+        ramUsageMb = currentMem / (1024.0 * 1024.0);
+        
         long dtAlloc = now - lastAllocTime;
         if (dtAlloc >= 50) { // Update very fast (every tick)
             long allocDiff = currentMem - lastAllocatedMemory;

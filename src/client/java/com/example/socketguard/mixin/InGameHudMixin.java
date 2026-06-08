@@ -29,6 +29,7 @@ public class InGameHudMixin {
             + " | " + String.format("%d KB/s", tm.throughputKbps)
             + " | Alloc " + String.format("%.1f MB/s", tm.allocMbPerSec)
             + " | CPU " + String.format("%.1f%%", tm.cpuPercentage)
+            + " | RAM " + String.format("%.0f MB", tm.ramUsageMb)
             + (tm.sndbufCap ? " | ⚠ sndbuf cap" : "")
             + (tm.flySpeed > 0 ? " | fly:" + String.format("%.2f", tm.flySpeed) : "");
 
@@ -68,6 +69,9 @@ public class InGameHudMixin {
 
         currentX = renderPiece(context, tr, " | CPU ", 0xFFAAAAAA, currentX, y);
         currentX = renderPiece(context, tr, String.format("%.1f%%", tm.cpuPercentage), 0xFF55FFFF, currentX, y);
+
+        currentX = renderPiece(context, tr, " | RAM ", 0xFFAAAAAA, currentX, y);
+        currentX = renderPiece(context, tr, String.format("%.0f MB", tm.ramUsageMb), 0xFF55FFFF, currentX, y);
 
         if (tm.sndbufCap) {
             currentX = renderPiece(context, tr, " | ", 0xFFAAAAAA, currentX, y);

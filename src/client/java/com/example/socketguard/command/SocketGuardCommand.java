@@ -29,10 +29,12 @@ public class SocketGuardCommand {
                         "Java Heap Memory Allocation Rate (MB/s).\nSpikes indicate memory leaks or heavy object creation.");
                     sendHelpLine(source, "CPU", "Client thread CPU usage", 
                         "The exact CPU utilization percentage of the primary Minecraft Client Thread.");
+                    sendHelpLine(source, "RAM", "Java Heap RAM usage", 
+                        "The current amount of RAM actively used by the Minecraft Client in Megabytes.");
                     sendHelpLine(source, "sndbuf cap", "Network send queue warning", 
                         "WARNING: The TCP send buffer is 100% full.\nThe network stack is stalling until the server acknowledges packets.");
-                    sendHelpLine(source, "fly", "Tick fall/fly counter", 
-                        "The exact number of ticks the player's entity has been falling or flying.");
+                    sendHelpLine(source, "fly", "Flying speed capability", 
+                        "The exact flying speed metric of the player's entity.");
                     
                     return 1;
                 })
