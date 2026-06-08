@@ -1,9 +1,20 @@
-# Example Mod
+# SocketGuard
 
-## Setup
+A comprehensive Fabric mod for Minecraft 1.21.1 that integrates advanced network, hardware, and player telemetry directly into the HUD.
 
-For setup instructions, please see the [Fabric Documentation page](https://docs.fabricmc.net/develop/getting-started/creating-a-project#setting-up) related to the IDE that you are using.
+## Features
+- **TCP Emulation Metrics**: Displays RTT, MSS, CWND, and socket states directly on the action bar.
+- **Hardware Performance**: Real-time JVM memory allocation speed and CPU load tracking.
+- **Player Stats**: Ground state, reach, speeds, and CPS counting metrics.
 
-## License
+## Commands
+`/socketguard help` - View a color-coded legend of the telemetry data displayed on screen.
 
-This template is available under the CC0 license. Feel free to learn from it and incorporate it in your own projects.
+## Building from source
+This project uses the Gradle wrapper and the Fabric Loom toolchain.
+
+```bash
+# Build the mod
+./gradlew build
+```
+The compiled jar will be available in the `build/libs` directory.
