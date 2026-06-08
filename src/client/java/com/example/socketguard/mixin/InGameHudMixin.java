@@ -18,7 +18,7 @@ public class InGameHudMixin {
         Font tr = ((Gui) (Object) this).getFont();
 
         int width = context.guiWidth();
-        int y = context.guiHeight() - 40; 
+        int y = context.guiHeight() - 70;
         
         if (!tm.showHud) return;
 
