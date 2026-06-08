@@ -28,10 +28,11 @@ public class InGameHudMixin {
             + " | Buf S:" + String.format("%.1f MB", tm.bufSendMb) + " R:" + String.format("%.1f MB", tm.bufRecvMb)
             + " | " + String.format("%d KB/s", tm.throughputKbps)
             + " | Alloc " + String.format("%.1f MB/s", tm.allocMbPerSec)
+            + " | TPS " + String.format("%.1f", tm.tps)
             + " | CPU " + String.format("%.1f%%", tm.cpuPercentage)
             + " | RAM " + String.format("%.0f MB", tm.ramUsageMb)
             + (tm.sndbufCap ? " | ⚠ sndbuf cap" : "")
-            + (tm.flySpeed > 0 ? " | fly:" + String.format("%.2f", tm.flySpeed) : "");
+            + " | Spd: " + String.format("%.1f", tm.speedBps);
 
         int textWidth = tr.width(actualText);
         int x = (width - textWidth) / 2;
@@ -67,6 +68,9 @@ public class InGameHudMixin {
         currentX = renderPiece(context, tr, " | Alloc ", 0xFFAAAAAA, currentX, y);
         currentX = renderPiece(context, tr, String.format("%.1f MB/s", tm.allocMbPerSec), 0xFF55FFFF, currentX, y);
 
+        currentX = renderPiece(context, tr, " | TPS ", 0xFFAAAAAA, currentX, y);
+        currentX = renderPiece(context, tr, String.format("%.1f", tm.tps), tm.tps < 15.0 ? 0xFFFF5555 : 0xFF55FF55, currentX, y);
+
         currentX = renderPiece(context, tr, " | CPU ", 0xFFAAAAAA, currentX, y);
         currentX = renderPiece(context, tr, String.format("%.1f%%", tm.cpuPercentage), 0xFF55FFFF, currentX, y);
 
@@ -78,10 +82,8 @@ public class InGameHudMixin {
             currentX = renderPiece(context, tr, "⚠ sndbuf cap", 0xFFFFAA00, currentX, y); 
         }
 
-        if (tm.flySpeed > 0) {
-            currentX = renderPiece(context, tr, " | fly:", 0xFFAAAAAA, currentX, y);
-            currentX = renderPiece(context, tr, String.format("%.2f", tm.flySpeed), 0xFFAAAAAA, currentX, y);
-        }
+        currentX = renderPiece(context, tr, " | Spd: ", 0xFFAAAAAA, currentX, y);
+        currentX = renderPiece(context, tr, String.format("%.1f", tm.speedBps), 0xFFAAAAAA, currentX, y);
     }
 
     private int renderPiece(GuiGraphics context, Font tr, String text, int color, int x, int y) {

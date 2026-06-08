@@ -24,6 +24,10 @@ public class TelemetryManager {
     public long throughputKbps = 0;
     public boolean sndbufCap = false;
     public boolean tcpOpen = true;
+    public double tps = 20.0;
+    
+    private long lastTimeUpdate = System.currentTimeMillis();
+    private long lastGameTime = -1;
 
     // Byte counters for throughput
     public long bytesSent = 0;
@@ -48,7 +52,6 @@ public class TelemetryManager {
     public int collH = 0;
     public int collV = 0;
     public double frictionLim = 0.0;
-    public float flySpeed = 0.0f;
 
     // Internal trackers
     private long lastTickTime = System.currentTimeMillis();
@@ -81,6 +84,21 @@ public class TelemetryManager {
             updateNetworkStats(client, now);
             lastTickTime = now;
         }
+    }
+
+    public void onTimeUpdate(long newGameTime) {
+        long now = System.currentTimeMillis();
+        long dt = now - lastTimeUpdate;
+        if (dt > 0 && lastGameTime >= 0) {
+            long ticksElapsed = newGameTime - lastGameTime;
+            if (ticksElapsed > 0 && ticksElapsed < 100) {
+                double currentTps = (ticksElapsed / (double) dt) * 1000.0;
+                tps = (tps * 0.7) + (currentTps * 0.3); // Smooth TPS
+                if (tps > 20.0) tps = 20.0;
+            }
+        }
+        lastGameTime = newGameTime;
+        lastTimeUpdate = now;
     }
 
     public boolean showHud = true;
@@ -185,8 +203,7 @@ public class TelemetryManager {
 
         // spd
         Vec3 vel = player.getDeltaMovement();
-        double horizontalSpeed = Math.sqrt(vel.x * vel.x + vel.z * vel.z);
-        speedBps = horizontalSpeed * 20.0;
+        speedBps = vel.length() * 20.0;
 
         // gnd
         grounded = player.onGround();
@@ -200,13 +217,6 @@ public class TelemetryManager {
 
         // lim (Friction / Drag) - simplify to block friction below player or generic values
         frictionLim = player.getBlockStateOn().getBlock().getFriction();
-
-        // fly
-        if (player.getAbilities().flying) {
-            flySpeed = player.getAbilities().getFlyingSpeed();
-        } else {
-            flySpeed = 0.0f;
-        }
     }
 
     public void registerClick(boolean isLeft) {
