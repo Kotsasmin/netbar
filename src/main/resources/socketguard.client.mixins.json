@@ -3,7 +3,9 @@
 	"package": "com.example.socketguard.mixin",
 	"compatibilityLevel": "JAVA_21",
 	"client": [
-		"InGameHudMixin"
+		"InGameHudMixin",
+		"ConnectionMixin",
+		"ConnectionAccessor"
 	],
 	"injectors": {
 		"defaultRequire": 1
