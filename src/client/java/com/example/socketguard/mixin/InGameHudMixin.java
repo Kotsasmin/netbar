@@ -30,7 +30,7 @@ public class InGameHudMixin {
             + " | Alloc " + String.format("%.1f MB/s", tm.allocMbPerSec)
             + " | CPU " + String.format("%.1f%%", tm.cpuPercentage)
             + (tm.sndbufCap ? " | ⚠ sndbuf cap" : "")
-            + (tm.flyTicks > 0 ? " | fly:" + tm.flyTicks : "");
+            + (tm.flySpeed > 0 ? " | fly:" + String.format("%.2f", tm.flySpeed) : "");
 
         int textWidth = tr.width(actualText);
         int x = (width - textWidth) / 2;
@@ -74,9 +74,9 @@ public class InGameHudMixin {
             currentX = renderPiece(context, tr, "⚠ sndbuf cap", 0xFFFFAA00, currentX, y); 
         }
 
-        if (tm.flyTicks > 0) {
+        if (tm.flySpeed > 0) {
             currentX = renderPiece(context, tr, " | fly:", 0xFFAAAAAA, currentX, y);
-            currentX = renderPiece(context, tr, String.valueOf(tm.flyTicks), 0xFFAAAAAA, currentX, y);
+            currentX = renderPiece(context, tr, String.format("%.2f", tm.flySpeed), 0xFFAAAAAA, currentX, y);
         }
     }
 

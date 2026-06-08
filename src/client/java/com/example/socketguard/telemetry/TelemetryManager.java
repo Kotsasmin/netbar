@@ -47,7 +47,7 @@ public class TelemetryManager {
     public int collH = 0;
     public int collV = 0;
     public double frictionLim = 0.0;
-    public int flyTicks = 0;
+    public float flySpeed = 0.0f;
 
     // Internal trackers
     private long lastTickTime = System.currentTimeMillis();
@@ -156,6 +156,9 @@ public class TelemetryManager {
                         io.netty.channel.socket.SocketChannelConfig sockConfig = (io.netty.channel.socket.SocketChannelConfig) config;
                         bufSendMb = sockConfig.getSendBufferSize() / (1024.0 * 1024.0);
                         bufRecvMb = sockConfig.getReceiveBufferSize() / (1024.0 * 1024.0);
+                    } else {
+                        bufSendMb = 0.0;
+                        bufRecvMb = 0.0;
                     }
                     
                     // Since pure Java can't easily get TCP_INFO (MSS/CWND) without Epoll JNI,
@@ -197,9 +200,9 @@ public class TelemetryManager {
 
         // fly
         if (player.getAbilities().flying) {
-            flyTicks++;
+            flySpeed = player.getAbilities().getFlyingSpeed();
         } else {
-            flyTicks = 0;
+            flySpeed = 0.0f;
         }
     }
 
