@@ -25,6 +25,7 @@ public class TelemetryManager {
     public boolean sndbufCap = false;
     public boolean tcpOpen = true;
     public double tps = 20.0;
+    public double mspt = 0.0;
     
     private long lastTimeUpdate = System.currentTimeMillis();
     private long lastGameTime = -1;
@@ -93,7 +94,9 @@ public class TelemetryManager {
             long ticksElapsed = newGameTime - lastGameTime;
             if (ticksElapsed > 0 && ticksElapsed < 100) {
                 double currentTps = (ticksElapsed / (double) dt) * 1000.0;
+                double currentMspt = (double) dt / ticksElapsed;
                 tps = (tps * 0.7) + (currentTps * 0.3); // Smooth TPS
+                mspt = (mspt * 0.7) + (currentMspt * 0.3); // Smooth MSPT
                 if (tps > 20.0) tps = 20.0;
             }
         }

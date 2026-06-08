@@ -29,6 +29,8 @@ public class SocketGuardCommand {
                         "Java Heap Memory Allocation Rate (MB/s).\nSpikes indicate memory leaks or heavy object creation.");
                     sendHelpLine(source, "TPS", "Estimated Server Ticks Per Second", 
                         "Approximated Server TPS calculated by measuring the time between World Time Update packets.");
+                    sendHelpLine(source, "MSPT", "Server Milliseconds Per Tick", 
+                        "Approximated server load. If this exceeds 50.0ms, the server cannot maintain 20 TPS and is lagging.");
                     sendHelpLine(source, "CPU", "Client thread CPU usage", 
                         "The exact CPU utilization percentage of the primary Minecraft Client Thread.");
                     sendHelpLine(source, "RAM", "Java Heap RAM usage", 
