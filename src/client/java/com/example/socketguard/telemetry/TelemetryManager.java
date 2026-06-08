@@ -203,7 +203,8 @@ public class TelemetryManager {
 
         // spd
         Vec3 vel = player.getDeltaMovement();
-        speedBps = vel.length() * 20.0;
+        double speedY = (player.onGround() && vel.y < 0) ? 0.0 : vel.y;
+        speedBps = Math.sqrt(vel.x * vel.x + speedY * speedY + vel.z * vel.z) * 20.0;
 
         // gnd
         grounded = player.onGround();
