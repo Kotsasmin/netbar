@@ -1,0 +1,14 @@
+name: NetBar
+version: '${version}'
+main: com.kotsasmin.netbar.NetBarPlugin
+api-version: '1.21'
+description: Live TCP connection stats in the action bar for admins.
+commands:
+  netbar:
+    description: Toggle the connection-stats action bar, or explain its fields.
+    usage: /netbar <toggle|help|status>
+    permission: netbar.use
+permissions:
+  netbar.use:
+    description: Use /netbar and see the connection-stats action bar.
+    default: op
