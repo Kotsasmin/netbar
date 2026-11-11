@@ -12,7 +12,7 @@ final class Help {
             {"CC", "congestion control on this socket: bbr v1 (mainline), bbr v3 (Google module), cubic, reno... pace = kernel pacing rate."},
             {"CWND", "congestion window: data allowed in flight before waiting for ACKs."},
             {"Buf S: R:", "socket send/receive buffers as the kernel reports them (Linux shows double what was asked for)."},
-            {"✔ / ✘", "health verdict. ✔ = every check passes (TCP state, RTT, jitter, queue delay, retransmits, BBR, no buffer caps, unsent, TPS, MSPT, CPU). ✘ X = what failed. Limits in config.yml, details in /netbar status."},
+            {"✔ / ✘", "health verdict over TCP state, RTT, jitter, queue delay, retransmits, congestion control, buffer caps, unsent, TPS, MSPT, CPU. Green ✔ = all good, yellow ✔ = could be better (e.g. cubic instead of BBR), red ✘ = problem. Limits in config.yml, details in /netbar status."},
             {"~KB/s", "CWND ÷ RTT: the most the window allows. A ceiling, not real traffic."},
             {"real ↑ ↓", "actual bytes/s acknowledged out and received in, over the last second."},
             {"unsent", "bytes queued in the socket that TCP hasn't sent yet."},
@@ -20,6 +20,8 @@ final class Help {
             {"pkt ↑ ↓", "Minecraft packets per second out and in on this connection."},
             {"TPS / ms", "server ticks per second and milliseconds per tick (MSPT)."},
             {"Alloc, CPU", "JVM allocation rate and server CPU share, rolling 1 s."},
+            {"Sys (full)", "whole machine: CPU busy % of all cores and RAM used/total (page cache counts as free), like top and free."},
+            {"Heap (full)", "JVM heap used / max. Climbs as the server allocates, drops when garbage collection runs; GC Xs ago = time since the last one."},
             {"⚠ sndbuf cap", "the kernel held back sending because the send buffer was full."},
             {"⚠ rwnd cap", "the other side's receive window was the limit."},
             {"fly:N", "movement speed in blocks/s (walk ≈ 4.3, sprint ≈ 5.6, creative fly ≈ 10.9)."},
@@ -28,14 +30,15 @@ final class Help {
     static void send(CommandSender s) {
         s.sendMessage("§6NetBar commands:");
         s.sendMessage("§b/netbar toggle §7- bar on/off for you (off by default, saved)");
-        s.sendMessage("§b/netbar mode <classic|full|short> §7- classic = stream bar, full = + sidebar with every value, short = compact (saved)");
-        s.sendMessage("§b/netbar watch [player] §7- show someone else's connection; no name = back to yours");
+        s.sendMessage("§b/netbar mode <classic|full|short> §7- classic = stream bar, full = sidebar with every value, short = compact (saved, turns the bar on)");
+        s.sendMessage("§b/netbar watch [player] §7- show someone else's connection (turns the bar on); no name = back to yours");
         s.sendMessage("§b/netbar trace [player] §7- per-hop path to a player (UDP, no root needed)");
         s.sendMessage("§b/netbar status §7- what works on this server, and every health check");
         s.sendMessage("§b/netbar reload §7- reload config.yml limits");
-        s.sendMessage("§6Colours: §agreen §7= good, §6orange §7= OK but could be better, §cred §7= bad (that's what turns it into ✘). §bAqua §7= just info.");
+        s.sendMessage("§6Colours: §agreen §7= good, §eyellow §7= OK but could be better (turns ✔ yellow), §cred §7= bad (turns it into ✘). §bAqua §7= just info.");
         s.sendMessage("§6Fields:");
         for (String[] f : FIELDS) s.sendMessage("§b" + f[0] + " §7- " + f[1]);
-        s.sendMessage("§8Behind a proxy the bar shows the proxy ↔ this server link. Fields this server can't provide are left off.");
+        s.sendMessage("§8Fields this server can't provide are left off.");
+        for (String line : ProxyDetect.describe(s instanceof org.bukkit.entity.Player ? (org.bukkit.entity.Player) s : null)) s.sendMessage(line);
     }
 }

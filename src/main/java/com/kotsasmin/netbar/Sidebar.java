@@ -51,7 +51,12 @@ final class Sidebar {
     void setTitle(String t) {
         if (t.equals(title)) return;
         title = t;
-        objective.setDisplayName(t.length() > 32 ? t.substring(0, 32) : t);
+        // 1.8 - 1.12 cap the title at 32 characters; newer versions take much more.
+        try {
+            objective.setDisplayName(t);
+        } catch (IllegalArgumentException e) {
+            objective.setDisplayName(t.substring(0, Math.min(32, t.length())));
+        }
     }
 
     /** Paper 1.20.4+ can hide the red score numbers on the right; older versions keep them. */

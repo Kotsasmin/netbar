@@ -1,6 +1,9 @@
 package com.kotsasmin.netbar;
 
+import java.lang.management.GarbageCollectorMXBean;
 import java.lang.management.ManagementFactory;
+import java.lang.management.MemoryMXBean;
+import java.lang.management.MemoryUsage;
 import java.lang.management.ThreadMXBean;
 import java.lang.reflect.Method;
 
@@ -29,6 +32,11 @@ final class ProcessStats {
     private long allocOffset = 0, lastRawAlloc = -1;
 
     private double allocMBps = -1, cpuPct = -1;
+
+    // Heap: used climbs as the server allocates and drops when a garbage collection runs.
+    private final MemoryMXBean memory = ManagementFactory.getMemoryMXBean();
+    private long heapUsed = -1, heapMax = -1;
+    private long lastGcCount = -1, lastGcNanos = Long.MIN_VALUE;
 
     ProcessStats() {
         try {
@@ -65,6 +73,7 @@ final class ProcessStats {
     String cpuSource() { return cpuSource; }
 
     void sample() {
+        sampleHeap();
         long raw = rawAlloc();
         if (raw >= 0) {
             if (lastRawAlloc >= 0 && raw < lastRawAlloc) allocOffset += lastRawAlloc - raw;
@@ -82,6 +91,32 @@ final class ProcessStats {
         if (sec <= 0) return;
         allocMBps = alloc[head] < 0 || alloc[tail] < 0 ? -1 : (alloc[head] - alloc[tail]) / sec / (1024.0 * 1024.0);
         cpuPct = cpuNanos[head] < 0 || cpuNanos[tail] < 0 ? -1 : (cpuNanos[head] - cpuNanos[tail]) / 1e9 / sec / cpus * 100.0;
+    }
+
+    private void sampleHeap() {
+        try {
+            MemoryUsage h = memory.getHeapMemoryUsage();
+            heapUsed = h.getUsed();
+            heapMax = h.getMax() > 0 ? h.getMax() : h.getCommitted();
+        } catch (Throwable e) {
+            heapUsed = -1;
+        }
+        long count = 0;
+        for (GarbageCollectorMXBean gc : ManagementFactory.getGarbageCollectorMXBeans()) {
+            long c = gc.getCollectionCount();
+            if (c > 0) count += c;
+        }
+        if (lastGcCount >= 0 && count > lastGcCount) lastGcNanos = System.nanoTime();
+        lastGcCount = count;
+    }
+
+    /** Heap in use right now, bytes, or -1. */
+    long heapUsed() { return heapUsed; }
+    /** Max heap (-Xmx), or committed heap if there's no max. */
+    long heapMax() { return heapMax; }
+    /** Seconds since the last garbage collection NetBar saw, or -1 if none yet. */
+    double secondsSinceGc() {
+        return lastGcNanos == Long.MIN_VALUE ? -1 : (System.nanoTime() - lastGcNanos) / 1e9;
     }
 
     private long rawAlloc() {

@@ -6,7 +6,8 @@ import java.util.Locale;
  * Builds the action bar as a §-coloured string, which every server version can send.
  *
  * The verdict slot (where the stream bar shows "Open") is the health verdict, see Verdict:
- * green ✔ when every check passes, red ✘ when any fails; full and short also list what failed.
+ * green ✔ when every check is good, yellow ✔ when something could be better, red ✘ when
+ * something is bad; full and short also list which checks.
  *
  * CLASSIC (default) is the layout from archivePedro's streams:
  *   RTT 89.6±2.0ms | MSS jumbo (8948/7643 adv:8948) | CC bbr v1 | CWND 13.0 MB | Buf S:8.0 MB R:8.0 MB
@@ -39,10 +40,15 @@ public final class BarFormatter {
         public boolean ipv6;
         public double retxPerSec = -1, txBps = -1, rxBps = -1, pktInPerSec = -1, pktOutPerSec = -1;
         public double tps = -1, mspt = -1, allocMBps = -1, cpuPct = -1, speedBps;
+        public long heapUsed = -1, heapMax = -1;   // bytes
+        public double gcAgoSec = -1;             // seconds since the last GC, -1 = none seen yet
+        public double sysCpuPct = -1;            // whole machine
+        public long sysMemUsed = -1, sysMemTotal = -1;
         public String watching; // name of the player being watched, or null for yourself
         public Verdict.Limits limits = new Verdict.Limits(); // drives the colours, same as the verdict
-        public boolean open = true;                       // health verdict
-        public java.util.List<String> failed = new java.util.ArrayList<String>(); // failing check names
+        public boolean open = true;                       // health verdict: false = red ✘
+        public java.util.List<String> failed = new java.util.ArrayList<String>(); // red checks
+        public java.util.List<String> warned = new java.util.ArrayList<String>(); // yellow checks
     }
 
     /** MSS above a standard 1500-MTU Ethernet segment means a jumbo-frame (or loopback) path. */
@@ -52,6 +58,7 @@ public final class BarFormatter {
 
     /** Sidebar labels are white: grey is unreadable over bright sky. */
     private static final String SIDE_LABEL = "§f";
+    private static final double GIB = 1024.0 * 1024.0 * 1024.0;
     private static final String LABEL = "§7", SEP = " §8| ", GREEN = "§a", AQUA = "§b", RED = "§c",
             YELLOW = "§e", WHITE = "§f", GOLD = "§6";
 
@@ -65,7 +72,7 @@ public final class BarFormatter {
         StringBuilder b = new StringBuilder(256);
         TcpInfo t = d.t;
         boolean shortMode = mode == Mode.SHORT;
-        if (d.watching != null) b.append(YELLOW).append('[').append(d.watching).append("] ");
+        if (d.watching != null) b.append(GOLD).append('[').append(d.watching).append("] ");
 
         // RTT (+ queue delay in short mode, where there's no sidebar)
         b.append(LABEL).append("RTT ").append(rttColor(t.rttUs(), d.limits)).append(ms(t.rttUs()));
@@ -90,7 +97,7 @@ public final class BarFormatter {
                     .append(LABEL).append(" R:").append(AQUA).append(size(t.rcvBuf()));
         }
 
-        // Health verdict: green ✔, or red ✘ (+ what failed outside classic mode)
+        // Health verdict: green ✔, yellow ✔ (could be better), red ✘ (+ which checks outside classic)
         b.append(SEP).append(verdict(d, mode != Mode.CLASSIC));
 
         if (!shortMode) {
@@ -118,7 +125,9 @@ public final class BarFormatter {
         java.util.List<String> l = new java.util.ArrayList<String>();
         TcpInfo t = d.t;
         final String W = SIDE_LABEL, N = AQUA;
-        if (d.watching != null) l.add(W + "Watching " + YELLOW + d.watching);
+        java.util.List<String> problems = problemLines(d);
+        l.addAll(problems);
+        if (d.watching != null) l.add(W + "Watching " + GOLD + d.watching);
         l.add(W + "RTT " + rttColor(t.rttUs(), d.limits) + ms(t.rttUs()) + W + " ± " + jitterColor(t.rttVarUs(), d.limits) + ms(t.rttVarUs()) + W + " ms");
         if (t.queueDelayUs() >= 0) l.add(W + "Queue " + queueColor(t.queueDelayUs(), d.limits) + "+" + ms(t.queueDelayUs()) + W + " ms");
         boolean jumbo = t.sndMss() > STANDARD_MAX_MSS;
@@ -128,29 +137,75 @@ public final class BarFormatter {
         l.add(W + "CWND " + sizeColored(N, W, t.cwndBytes()) + W + " ~" + N + windowRateKBps(t) + W + " KB/s");
         l.add(W + "Buf S:" + sizeColored(N, W, t.sndBuf()) + W + " R:" + sizeColored(N, W, t.rcvBuf()));
         if (d.txBps >= 0 && d.rxBps >= 0) l.add(W + "Real ↑" + N + kb(d.txBps) + W + " ↓" + N + kb(d.rxBps) + W + " KB/s");
-        if (d.retxPerSec >= 0) l.add(W + "Retx " + retxColor(d.retxPerSec, d.limits) + f("%.0f", d.retxPerSec) + W + "/s lost " + (t.lost() > 0 ? GOLD : GREEN) + t.lost());
-        if (t.notsentBytes() >= 0) l.add(W + "Queued " + sizeColored(unsentColor(t.notsentBytes(), d.limits), W, t.notsentBytes()) + W + " unsent");
+        if (d.retxPerSec >= 0 || t.notsentBytes() >= 0) {
+            l.add((d.retxPerSec >= 0 ? W + "Retx " + retxColor(d.retxPerSec, d.limits) + f("%.0f", d.retxPerSec) + W + "/s lost " + (t.lost() > 0 ? YELLOW : GREEN) + t.lost() + " " : "")
+                    + (t.notsentBytes() >= 0 ? W + "unsent " + sizeColored(unsentColor(t.notsentBytes(), d.limits), W, t.notsentBytes()) : ""));
+        }
         if (d.pktInPerSec >= 0 && d.pktOutPerSec >= 0) l.add(W + "Packets ↑" + N + Math.round(d.pktOutPerSec) + W + " ↓" + N + Math.round(d.pktInPerSec) + W + "/s");
         if (d.tps >= 0) l.add(W + "TPS " + tpsColor(d.tps, d.limits) + f("%.1f", d.tps) + (d.mspt >= 0 ? W + " MSPT " + msptColor(d.mspt, d.limits) + f("%.1f", d.mspt) + W + " ms" : ""));
         if (d.allocMBps >= 0 || d.cpuPct >= 0) {
             l.add((d.allocMBps >= 0 ? W + "Alloc " + N + f("%.0f", d.allocMBps) + W + " MB/s " : "")
                     + (d.cpuPct >= 0 ? W + "CPU " + cpuColor(d.cpuPct, d.limits) + f("%.1f%%", d.cpuPct) : ""));
         }
+        if (d.sysCpuPct >= 0 || d.sysMemTotal > 0) {
+            l.add(W + "Sys " + (d.sysCpuPct >= 0 ? W + "CPU " + N + f("%.0f%%", d.sysCpuPct) + " " : "")
+                    + (d.sysMemTotal > 0 && d.sysMemUsed >= 0 ? W + "RAM " + N + f("%.1f", d.sysMemUsed / GIB) + W + "/" + N + f("%.1f", d.sysMemTotal / GIB) + W + " GB" : ""));
+        }
+        if (d.heapUsed >= 0 && d.heapMax > 0) {
+            l.add(W + "Heap " + N + (d.heapUsed >> 20) + W + "/" + N + (d.heapMax >> 20) + W + " MB GC "
+                    + (d.gcAgoSec < 0 ? N + "-" : N + f("%.0f", d.gcAgoSec) + W + "s ago"));
+        }
         l.add(W + "Fly " + N + f("%.1f", d.speedBps) + W + " b/s");
         String warn = (d.sndbufCapped ? "sndbuf " : "") + (d.rwndCapped == 1 ? "rwnd" : "");
         if (!warn.isEmpty()) l.add(RED + "⚠ cap: " + warn.trim());
-        // 15 lines max: if a warning or "Watching" pushed it over, drop the least important lines
-        String[] drop = {"Queued", "Hdr"};
+        // 15 lines max: what's wrong always stays; drop the least important values to make room
+        String[] drop = {"Hdr", "Buf", "Sys", "Heap", "MSS", "Real", "Packets", "Queue"};
         for (int i = 0; l.size() > 15 && i < drop.length; i++) {
             for (int j = 0; j < l.size(); j++) if (l.get(j).startsWith(W + drop[i])) { l.remove(j); break; }
         }
+        while (l.size() > 15) l.remove(l.size() - 1);
         return l;
     }
 
-    /** Sidebar title = the verdict: "✔ Everything is alright" or "✘ Problem: RTT, jitter". */
+    /** Sidebar title = the verdict; what's wrong goes on the lines right under it. */
     public static String sidebarTitle(Data d) {
-        if (d.open) return GREEN + "✔ Everything is alright";
-        return RED + "✘ Problem: " + (d.failed.isEmpty() ? "recovering" : join(d.failed));
+        if (!d.open) return RED + "✘ Something is very wrong";
+        if (!d.warned.isEmpty()) return YELLOW + "✔ Something is wrong";
+        return GREEN + "✔ Everything is alright";
+    }
+
+    /** Width of a sidebar line that fits on every version (1.8 - 1.12 cap lines at 32 characters). */
+    static final int SIDEBAR_WIDTH = 30;
+
+    /**
+     * What's wrong, for the lines under the title: red checks first, then yellow ones, each in its
+     * own colour, comma separated and wrapped onto as many lines as needed.
+     */
+    static java.util.List<String> problemLines(Data d) {
+        java.util.List<String> out = new java.util.ArrayList<String>();
+        java.util.List<String> names = new java.util.ArrayList<String>();
+        java.util.List<String> colors = new java.util.ArrayList<String>();
+        if (!d.open && d.failed.isEmpty()) { names.add("recovering"); colors.add(RED); }
+        for (String n : d.failed) { names.add(n); colors.add(RED); }
+        for (String n : d.warned) { names.add(n); colors.add(YELLOW); }
+        StringBuilder line = new StringBuilder();
+        int width = 0;
+        for (int i = 0; i < names.size(); i++) {
+            String piece = names.get(i) + (i < names.size() - 1 ? "," : "");
+            int need = (width == 0 ? 0 : 1) + piece.length();
+            if (width > 0 && width + need > SIDEBAR_WIDTH) {
+                out.add(line.toString());
+                line.setLength(0);
+                width = 0;
+                need = piece.length();
+            }
+            if (width > 0) line.append(' ');
+            line.append(colors.get(i)).append(names.get(i));
+            if (i < names.size() - 1) line.append(SIDE_LABEL).append(',');
+            width += need;
+        }
+        if (line.length() > 0) out.add(line.toString());
+        return out;
     }
 
     /** "1.1 MB" with the number in the value colour and the unit in the label colour. */
@@ -168,10 +223,17 @@ public final class BarFormatter {
 
 
     private static String verdict(Data d, boolean withReasons) {
-        if (d.open) return GREEN + "✔";
-        String s = RED + "✘";
-        if (withReasons && !d.failed.isEmpty()) s += " " + join(d.failed);
-        return s;
+        if (!d.open) return RED + "✘" + (withReasons ? reasons(d, RED) : "");
+        if (!d.warned.isEmpty()) return YELLOW + "✔" + (withReasons ? reasons(d, YELLOW) : "");
+        return GREEN + "✔";
+    }
+
+    /** " (red ones, then yellow ones)", each name in its own colour; empty if there's nothing to list. */
+    private static String reasons(Data d, String bracket) {
+        StringBuilder b = new StringBuilder();
+        for (String n : d.failed) b.append(b.length() == 0 ? "" : bracket + ", ").append(RED).append(n);
+        for (String n : d.warned) b.append(b.length() == 0 ? "" : bracket + ", ").append(YELLOW).append(n);
+        return b.length() == 0 ? "" : " " + bracket + "(" + b + bracket + ")";
     }
 
     private static String f(String fmt, Object... a) {
@@ -236,12 +298,12 @@ public final class BarFormatter {
         return b.toString();
     }
 
-    // ---- Colours: green = good, orange = OK but could be better, red = bad.
+    // ---- Colours: green = good, yellow = OK but could be better, red = bad.
     // Red is exactly the limit that fails the verdict check (✘), from the same config.yml values.
 
     /** Higher is worse: red above the limit, orange above warnFraction of it. */
     private static String worseUp(double v, double limit, double warnFraction) {
-        return v > limit ? RED : v > limit * warnFraction ? GOLD : GREEN;
+        return v > limit ? RED : v > limit * warnFraction ? YELLOW : GREEN;
     }
 
     static String rttColor(long us, Verdict.Limits l) { return worseUp(us / 1000.0, l.maxRttMs, 0.5); }
@@ -252,17 +314,22 @@ public final class BarFormatter {
     static String cpuColor(double pct, Verdict.Limits l) { return worseUp(pct, l.maxCpu, 2.0 / 3.0); }
 
     static String retxColor(double perSec, Verdict.Limits l) {
-        return perSec > l.maxRetxPerSec ? RED : perSec > 0 ? GOLD : GREEN;
+        return perSec > l.maxRetxPerSec ? RED : perSec > 0 ? YELLOW : GREEN;
     }
 
     /** Lower is worse: red under the minimum, orange under 19.5 (a full 20 is the goal). */
     static String tpsColor(double tps, Verdict.Limits l) {
-        return tps < l.minTps ? RED : tps < 19.5 ? GOLD : GREEN;
+        return tps < l.minTps ? RED : tps < 19.5 ? YELLOW : GREEN;
     }
 
-    /** BBR green; anything else red when the config requires BBR, orange when it doesn't. */
+    /** BBR green; cubic, reno, ... yellow (could be better), or red if config says non-bbr: fail. */
     static String ccColor(TcpInfo t, Verdict.Limits l) {
         if (CongestionControl.isBbr(t.congestion())) return GREEN;
-        return l.requireBbr ? RED : GOLD;
+        return l.nonBbrFails ? RED : YELLOW;
+    }
+
+    /** Open green; Disorder/CWR yellow (brief, recovering by itself); Recovery/Loss red. */
+    static String stateColor(int caState) {
+        return caState == 0 ? GREEN : caState < 3 ? YELLOW : RED;
     }
 }

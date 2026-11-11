@@ -47,8 +47,18 @@ final class Settings {
         return e.enabled;
     }
 
+    /** Sets the mode and turns the bar on: picking a mode means you want to see it. */
     void setMode(UUID id, BarFormatter.Mode mode) {
-        entry(id).mode = mode;
+        Entry e = entry(id);
+        e.mode = mode;
+        e.enabled = true;
+        save();
+    }
+
+    void turnOn(UUID id) {
+        Entry e = entry(id);
+        if (e.enabled) return;
+        e.enabled = true;
         save();
     }
 

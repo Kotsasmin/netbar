@@ -7,15 +7,23 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * The health verdict: ✔ only when every check passes; any failing check turns it into ✘.
- * Checks this server can't measure are skipped, not failed.
+ * The health verdict, in three levels:
+ *   green ✔  every check is good
+ *   yellow ✔ nothing is bad, but something is in the middle range ("could be better")
+ *   red ✘    something is past its limit ("problem")
+ *
+ * Each check's level comes from the same function that colours its value on the bar, so a value's
+ * colour and the tick always agree. Checks this server can't measure are skipped.
  */
 final class Verdict {
+    enum Level { OK, WARN, FAIL, SKIP }
+
     static final class Limits {
         double reopenAfterSec = 2.0;
         double maxRttMs = 150, maxJitterMs = 50;
         double maxQueueMs = 100, maxRetxPerSec = 5, maxUnsentKb = 256;
-        boolean requireBbr = true;
+        /** Non-BBR congestion control (cubic, reno, ...): false = yellow "could be better", true = red problem. */
+        boolean nonBbrFails = false;
         double minTps = 18, maxMspt = 50, maxCpu = 90;
 
         static Limits from(ConfigurationSection c) {
@@ -27,7 +35,7 @@ final class Verdict {
             l.maxQueueMs = c.getDouble("max-queue-delay-ms", l.maxQueueMs);
             l.maxRetxPerSec = c.getDouble("max-retransmits-per-second", l.maxRetxPerSec);
             l.maxUnsentKb = c.getDouble("max-unsent-kb", l.maxUnsentKb);
-            l.requireBbr = c.getBoolean("require-bbr", l.requireBbr);
+            l.nonBbrFails = "fail".equalsIgnoreCase(c.getString("non-bbr", "warn"));
             l.minTps = c.getDouble("min-tps", l.minTps);
             l.maxMspt = c.getDouble("max-mspt", l.maxMspt);
             l.maxCpu = c.getDouble("max-cpu-percent", l.maxCpu);
@@ -35,60 +43,80 @@ final class Verdict {
         }
     }
 
-    /** One check: short name for the bar, value and limit for /netbar status. */
+    /** One check: short name for the bar, level, and value/limit for /netbar status. */
     static final class Check {
         final String name;
-        final Boolean ok; // null = skipped
+        final Level level;
         final String detail;
 
-        Check(String name, Boolean ok, String detail) {
+        Check(String name, Level level, String detail) {
             this.name = name;
-            this.ok = ok;
+            this.level = level;
             this.detail = detail;
         }
     }
 
     private Verdict() {}
 
+    /** Turns a value colour (§a green / §e yellow / §c red) into the check level. */
+    static Level fromColor(String color) {
+        if ("§c".equals(color)) return Level.FAIL;
+        if ("§e".equals(color)) return Level.WARN;
+        return Level.OK;
+    }
+
     static List<Check> evaluate(BarFormatter.Data d, Limits l) {
         TcpInfo t = d.t;
         List<Check> c = new ArrayList<Check>();
         double rtt = t.rttUs() / 1000.0, jit = t.rttVarUs() / 1000.0;
 
-        // Disorder and CWR are brief and normal; Recovery and Loss mean packets are being lost.
-        c.add(new Check("state", t.caState() < 3, "TCP state " + TcpInfo.caStateName(t.caState()) + ", fails on Recovery/Loss"));
-        c.add(new Check("RTT", rtt <= l.maxRttMs, f("%.1f ms, max %.0f ms", rtt, l.maxRttMs)));
-        c.add(new Check("jitter", jit <= l.maxJitterMs, f("±%.1f ms, max %.0f ms", jit, l.maxJitterMs)));
+        c.add(new Check("state", fromColor(BarFormatter.stateColor(t.caState())),
+                "TCP state " + TcpInfo.caStateName(t.caState()) + " (Disorder/CWR = could be better, Recovery/Loss = problem)"));
+        c.add(new Check("RTT", fromColor(BarFormatter.rttColor(t.rttUs(), l)), f("%.1f ms, max %.0f ms", rtt, l.maxRttMs)));
+        c.add(new Check("jitter", fromColor(BarFormatter.jitterColor(t.rttVarUs(), l)), f("±%.1f ms, max %.0f ms", jit, l.maxJitterMs)));
         c.add(t.queueDelayUs() < 0 ? skip("queue", "kernel has no min_rtt")
-                : new Check("queue", t.queueDelayUs() / 1000.0 <= l.maxQueueMs, f("+%.1f ms, max %.0f ms", t.queueDelayUs() / 1000.0, l.maxQueueMs)));
-        c.add(d.retxPerSec < 0 ? skip("loss", "retransmit rate not available")
-                : new Check("loss", d.retxPerSec <= l.maxRetxPerSec, f("%.0f retx/s (%d lost now), max %.0f/s", d.retxPerSec, t.lost(), l.maxRetxPerSec)));
-        if (l.requireBbr) {
-            c.add(t.congestion() == null ? skip("CC", "congestion control unknown")
-                    : new Check("CC", CongestionControl.isBbr(t.congestion()), CongestionControl.label(t.congestion()) + ", needs BBR"));
+                : new Check("queue", fromColor(BarFormatter.queueColor(t.queueDelayUs(), l)), f("+%.1f ms, max %.0f ms", t.queueDelayUs() / 1000.0, l.maxQueueMs)));
+        if (d.retxPerSec < 0) {
+            c.add(skip("loss", "retransmit rate not available"));
+        } else {
+            Level lv = fromColor(BarFormatter.retxColor(d.retxPerSec, l));
+            if (lv == Level.OK && t.lost() > 0) lv = Level.WARN;
+            c.add(new Check("loss", lv, f("%.0f retx/s (%d lost now), max %.0f/s", d.retxPerSec, t.lost(), l.maxRetxPerSec)));
         }
-        c.add(new Check("sndbuf", !d.sndbufCapped, d.sndbufCapped ? "send buffer is limiting" : "send buffer not limiting"));
+        c.add(t.congestion() == null ? skip("CC", "congestion control unknown")
+                : new Check("CC", fromColor(BarFormatter.ccColor(t, l)), CongestionControl.label(t.congestion())
+                + (l.nonBbrFails ? ", BBR required" : ", BBR recommended")));
+        c.add(new Check("sndbuf", d.sndbufCapped ? Level.FAIL : Level.OK, d.sndbufCapped ? "send buffer is limiting" : "send buffer not limiting"));
         c.add(d.rwndCapped < 0 ? skip("rwnd", "kernel has no rwnd_limited")
-                : new Check("rwnd", d.rwndCapped == 0, d.rwndCapped == 1 ? "receive window is limiting" : "receive window not limiting"));
+                : new Check("rwnd", d.rwndCapped == 1 ? Level.FAIL : Level.OK, d.rwndCapped == 1 ? "receive window is limiting" : "receive window not limiting"));
         c.add(t.notsentBytes() < 0 ? skip("unsent", "kernel has no notsent_bytes")
-                : new Check("unsent", t.notsentBytes() / 1024.0 <= l.maxUnsentKb, f("%.1f KB, max %.0f KB", t.notsentBytes() / 1024.0, l.maxUnsentKb)));
+                : new Check("unsent", fromColor(BarFormatter.unsentColor(t.notsentBytes(), l)), f("%.1f KB, max %.0f KB", t.notsentBytes() / 1024.0, l.maxUnsentKb)));
         c.add(d.tps < 0 ? skip("TPS", "no TPS source on this server")
-                : new Check("TPS", d.tps >= l.minTps, f("%.1f, min %.1f", d.tps, l.minTps)));
+                : new Check("TPS", fromColor(BarFormatter.tpsColor(d.tps, l)), f("%.1f, min %.1f", d.tps, l.minTps)));
         c.add(d.mspt < 0 ? skip("MSPT", "no MSPT source on this server")
-                : new Check("MSPT", d.mspt <= l.maxMspt, f("%.1f ms, max %.0f ms", d.mspt, l.maxMspt)));
+                : new Check("MSPT", fromColor(BarFormatter.msptColor(d.mspt, l)), f("%.1f ms, max %.0f ms", d.mspt, l.maxMspt)));
         c.add(d.cpuPct < 0 ? skip("CPU", "no CPU source on this JVM")
-                : new Check("CPU", d.cpuPct <= l.maxCpu, f("%.1f%%, max %.0f%%", d.cpuPct, l.maxCpu)));
+                : new Check("CPU", fromColor(BarFormatter.cpuColor(d.cpuPct, l)), f("%.1f%%, max %.0f%%", d.cpuPct, l.maxCpu)));
         return c;
     }
 
-    static List<String> failed(List<Check> checks) {
+    /** Names of checks at exactly this level. */
+    static List<String> named(List<Check> checks, Level level) {
         List<String> out = new ArrayList<String>();
-        for (Check c : checks) if (Boolean.FALSE.equals(c.ok)) out.add(c.name);
+        for (Check c : checks) if (c.level == level) out.add(c.name);
         return out;
     }
 
+    static List<String> failed(List<Check> checks) {
+        return named(checks, Level.FAIL);
+    }
+
+    static List<String> warned(List<Check> checks) {
+        return named(checks, Level.WARN);
+    }
+
     private static Check skip(String name, String why) {
-        return new Check(name, null, "skipped: " + why);
+        return new Check(name, Level.SKIP, "skipped: " + why);
     }
 
     private static String f(String fmt, Object... a) {

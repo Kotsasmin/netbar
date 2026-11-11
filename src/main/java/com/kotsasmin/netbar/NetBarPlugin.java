@@ -33,6 +33,7 @@ public final class NetBarPlugin extends JavaPlugin implements TabExecutor, Liste
     private ActionBar actionBar;
     private ServerStats serverStats;
     private final ProcessStats processStats = new ProcessStats();
+    private final SystemStats systemStats = new SystemStats();
     /** Stats per watched connection (target player UUID). */
     private final Map<UUID, TargetStats> targets = new ConcurrentHashMap<UUID, TargetStats>();
     /** Admin UUID -> player they're watching (absent = themselves). Not saved. */
@@ -80,8 +81,19 @@ public final class NetBarPlugin extends JavaPlugin implements TabExecutor, Liste
 
     private void refresh() {
         tick++;
-        serverStats.onTick();
+        serverStats.onTick(); // one System.nanoTime(): keeps TPS ready the moment someone turns the bar on
+        // The heavier sampling (JVM, heap/GC, /proc) only runs while someone is looking at the bar,
+        // so a server where nobody has it on pays nothing for it.
+        boolean anyone = false;
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            if (settings.isOn(p.getUniqueId()) && p.hasPermission(PERM)) { anyone = true; break; }
+        }
+        if (!anyone) {
+            if (!sidebars.isEmpty()) for (Player p : Bukkit.getOnlinePlayers()) removeSidebar(p);
+            return;
+        }
         processStats.sample();
+        systemStats.sample();
         double tps = -2, mspt = -2;
         for (Player admin : Bukkit.getOnlinePlayers()) {
             if (!settings.isOn(admin.getUniqueId()) || !admin.hasPermission(PERM)) {
@@ -121,6 +133,12 @@ public final class NetBarPlugin extends JavaPlugin implements TabExecutor, Liste
             d.mspt = mspt;
             d.allocMBps = processStats.allocMBps();
             d.cpuPct = processStats.cpuPct();
+            d.heapUsed = processStats.heapUsed();
+            d.heapMax = processStats.heapMax();
+            d.gcAgoSec = processStats.secondsSinceGc();
+            d.sysCpuPct = systemStats.cpuPct();
+            d.sysMemUsed = systemStats.memUsed();
+            d.sysMemTotal = systemStats.memTotal();
             d.speedBps = ts.speedBps;
             d.watching = target == admin ? null : target.getName();
             ts.applyVerdict(d, limits, tick);
@@ -196,8 +214,9 @@ public final class NetBarPlugin extends JavaPlugin implements TabExecutor, Liste
                 p.sendMessage("§7Mode: §b" + settings.mode(p.getUniqueId()).name().toLowerCase() + "§7. Use /netbar mode <classic|full|short>");
                 return true;
             }
+            boolean wasOff = !settings.isOn(p.getUniqueId());
             settings.setMode(p.getUniqueId(), m);
-            p.sendMessage("§aNetBar mode: " + m.name().toLowerCase() + ".");
+            p.sendMessage("§aNetBar mode: " + m.name().toLowerCase() + (wasOff ? " (bar turned on)." : "."));
         } else if (sub.equals("watch")) {
             Player p = requirePlayer(sender);
             if (p == null) return true;
@@ -212,8 +231,8 @@ public final class NetBarPlugin extends JavaPlugin implements TabExecutor, Liste
                 return true;
             }
             watching.put(p.getUniqueId(), t.getUniqueId());
+            settings.turnOn(p.getUniqueId());
             p.sendMessage("§aNetBar: watching " + t.getName() + "'s connection. /netbar watch to go back.");
-            if (!settings.isOn(p.getUniqueId())) p.sendMessage("§7(Your bar is off: /netbar toggle)");
         } else if (sub.equals("trace")) {
             trace(sender, args);
         } else if (sub.equals("reload")) {
@@ -330,9 +349,11 @@ public final class NetBarPlugin extends JavaPlugin implements TabExecutor, Liste
                         : " §8- not available, left off the bar: " + join(missing)));
             }
             if (ts != null && !ts.checks().isEmpty()) {
-                l.add((ts.isOpen() ? "§a✔" : "§c✘") + " §7- health checks for your connection:");
+                l.add((!ts.isOpen() ? "§c✘ Problem" : ts.hasWarnings() ? "§e✔ Could be better" : "§a✔ Everything is alright")
+                        + " §7- health checks for your connection:");
                 for (Verdict.Check c : ts.checks()) {
-                    String m = c.ok == null ? "§8- " : c.ok ? "§a✔ " : "§c✘ ";
+                    String m = c.level == Verdict.Level.SKIP ? "§8- " : c.level == Verdict.Level.OK ? "§a✔ "
+                            : c.level == Verdict.Level.WARN ? "§e~ " : "§c✘ ";
                     l.add("  " + m + "§f" + c.name + " §7" + c.detail);
                 }
             } else if (p != null) {
@@ -342,6 +363,7 @@ public final class NetBarPlugin extends JavaPlugin implements TabExecutor, Liste
                     + (watching.containsKey(p.getUniqueId()) ? ", watching someone else" : ""));
         }
         l.add("§8System congestion control default: " + CongestionControl.label(CongestionControl.systemDefault()));
+        for (String line : ProxyDetect.describe(p)) l.add(line);
         return l;
     }
 

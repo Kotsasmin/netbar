@@ -12,9 +12,9 @@ works on **paper 1.8.8 up to 26.3** (tested 1.8.8, 1.12.2, 1.16.5, 1.20.4, 1.21.
 
 | command | what it does |
 |---|---|
-| `/netbar toggle` | turn the bar on/off for you. off by default, remembered per admin |
+| `/netbar toggle` | turn the bar on/off for you. off by default, remembered per admin. picking a mode or watching someone turns it on too |
 | `/netbar mode classic` | the stream style bar (default) |
-| `/netbar mode full` | evrything in one sidebar, one value per line. title says if everything is alright or whats the problem |
+| `/netbar mode full` | evrything in one sidebar, one value per line. title says if everything is alright, and whats wrong is listed right under it |
 | `/netbar mode short` | small one line version |
 | `/netbar watch <player>` | look at someone elses connection. `/netbar watch` to go back to yours |
 | `/netbar trace [player]` | traceroute to a player, hop by hop (no root needed) |
@@ -37,11 +37,15 @@ permission: `netbar.use` (ops by default). mode and on/off are saved in `plugins
 - **⚠ sndbuf cap** - only shows when the send buffer is actually full
 - **fly** - how fast you move in blocks/s
 
-the full mode sidebar also has: queue delay (bufferbloat), header overhead %, pacing rate, real upload/download, unsent bytes, retransmits + lost packets, minecraft packets per second, TPS and MSPT, and rwnd cap
+the full mode sidebar also has: queue delay (bufferbloat), header overhead %, pacing rate, real upload/download, unsent bytes, retransmits + lost packets, minecraft packets per second, TPS and MSPT, heap used/max with how long ago the last GC was (you see it drop evry time GC runs), the whole machines CPU and RAM used/total, and rwnd cap
 
 ## the ✔ / ✘ thing
 
-green ✔ means everything is fine. red ✘ means something isnt, and in full/short mode it says what. it checks:
+- green ✔ everything is alright
+- yellow ✔ something is wrong (could be better, like cubic instead of bbr)
+- red ✘ something is very wrong
+
+in full mode the sidebar title says that and the lines under it list whats wrong, red ones first then yellow (wraps if its long). short mode puts them in brackets. it checks:
 
 TCP state (not recovering from loss), RTT ≤ 150ms, jitter ≤ 50ms, queue delay ≤ 100ms, retransmits ≤ 5/s, congestion control is bbr, no buffer caps, unsent ≤ 256KB, TPS ≥ 18, MSPT ≤ 50, CPU ≤ 90%
 
@@ -58,9 +62,13 @@ same in every mode and they change every tick:
 
 ## notes
 
-- behind a proxy you see the proxy <-> server link, not the players internet
+- behind a proxy you see the proxy <-> server link, not the players internet. netbar detects velocity/bungee and `/netbar help` tells you which fields that changes
 - on localhost RTT can sit around 20-40ms, thats delayed ACKs not real lag
 - trace only does ipv4 and a lot of home routers dont answer the last hop
+
+## is it heavy?
+
+no. measured: about 25 µs per admin per tick with the bar on, plus about 50 µs per tick for the cpu/ram/heap sampling. thats ~0.15% of a tick. with nobody using the bar it does basically nothing
 
 ## build
 

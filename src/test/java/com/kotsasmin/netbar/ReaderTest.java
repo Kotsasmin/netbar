@@ -62,6 +62,8 @@ class ReaderTest {
             d.loopback = true;
             d.retxPerSec = 0; d.txBps = 2048; d.rxBps = 1024; d.pktInPerSec = 20; d.pktOutPerSec = 40;
             d.tps = 20; d.mspt = 1.2; d.allocMBps = 12.3; d.cpuPct = 4.5; d.speedBps = 4.3;
+            d.heapUsed = 812L << 20; d.heapMax = 2048L << 20; d.gcAgoSec = 3;
+            d.sysCpuPct = 23; d.sysMemUsed = 12L << 30; d.sysMemTotal = 31L << 30;
             for (BarFormatter.Mode m : BarFormatter.Mode.values()) {
                 System.out.println("BAR " + m + ": " + plain(BarFormatter.format(m, d)));
             }
@@ -74,12 +76,15 @@ class ReaderTest {
             assertTrue(all.contains("Hdr 0.08% 52B"), all); // 52 B of headers on a 65483 B loopback segment
             assertTrue(all.contains("Fly 4.3 b/s"));
             assertTrue(all.contains("CPU 4.5%"));
+            assertTrue(all.contains("Heap 812/2048 MB GC 3s ago"), all);
+            assertTrue(all.contains("Sys CPU 23% RAM 12.0/31.0 GB"), all);
+            assertTrue(all.contains("Retx 0/s lost 0 unsent 0.0 KB"), all);
             assertTrue(all.contains("Real ↑2.0 ↓1.0 KB/s"));
             assertTrue(all.contains("Packets ↑40 ↓20/s"));
             assertTrue(all.contains("TPS 20.0 MSPT 1.2"));
             assertTrue(side.size() <= 15);
             assertEquals("✔ Everything is alright", plain(BarFormatter.sidebarTitle(d)));
-            assertTrue(side.get(0).startsWith("RTT"));
+            assertTrue(side.get(0).startsWith("RTT"), "nothing wrong: no problem lines");
             // labels and units are white, and no white text holds a number: all data is coloured
             for (String line : BarFormatter.sidebarLines(d)) {
                 for (String run : line.split("(?=§)")) {
@@ -123,6 +128,7 @@ class ReaderTest {
         List<Verdict.Check> checks = Verdict.evaluate(d, new Verdict.Limits());
         d.open = false;
         d.failed = Verdict.failed(checks);
+        d.warned = Verdict.warned(checks);
         String full = plain(BarFormatter.format(BarFormatter.Mode.FULL, d));
         System.out.println("BAR missing: " + full);
         assertFalse(full.contains("Alloc"));
@@ -131,12 +137,38 @@ class ReaderTest {
         assertFalse(side.contains("Real"));
         assertFalse(side.contains("Unsent"));
         assertFalse(side.contains("TPS"));
-        assertTrue(full.contains("✘ state, CC"), full);
+        assertTrue(full.contains("✘ (state, loss, CC)"), full);
+        assertEquals(java.util.Arrays.asList("loss", "CC"), d.warned); // 3 retx/s and cubic: could be better
         // TPS, MSPT, CPU, queue, unsent and rwnd can't be measured here: skipped, not failed
-        long skipped = checks.stream().filter(c -> c.ok == null).count();
+        long skipped = checks.stream().filter(c -> c.level == Verdict.Level.SKIP).count();
         assertEquals(6, skipped);
         assertTrue(side.contains("Retx 3/s lost 2"));
-        assertEquals("✘ Problem: state, CC", plain(BarFormatter.sidebarTitle(d)));
+        assertFalse(side.contains("unsent"));
+        assertEquals("✘ Something is very wrong", plain(BarFormatter.sidebarTitle(d)));
+        java.util.List<String> lines = BarFormatter.sidebarLines(d);
+        assertEquals("state, loss, CC", plain(lines.get(0)), "what's wrong, right under the title");
+        assertTrue(lines.get(0).startsWith("§cstate"), "red first");
+        assertTrue(lines.get(0).contains("§eloss"), "then yellow");
+        d.open = true;
+        d.failed = new java.util.ArrayList<String>();
+        assertEquals("✔ Something is wrong", plain(BarFormatter.sidebarTitle(d)));
+        assertEquals("loss, CC", plain(BarFormatter.sidebarLines(d).get(0)));
+        assertTrue(BarFormatter.sidebarTitle(d).startsWith("§e✔"));
+        assertTrue(BarFormatter.format(BarFormatter.Mode.CLASSIC, d).contains("§e✔"));
+        // a long list wraps onto more lines instead of running off the edge
+        d.open = false;
+        d.failed = java.util.Arrays.asList("state", "RTT", "jitter", "queue", "loss", "sndbuf", "rwnd");
+        d.warned = java.util.Arrays.asList("CC", "TPS", "MSPT", "CPU");
+        java.util.List<String> wrapped = BarFormatter.problemLines(d);
+        assertTrue(wrapped.size() >= 2, wrapped.toString());
+        StringBuilder joined = new StringBuilder();
+        for (String w : wrapped) {
+            assertTrue(plain(w).length() <= BarFormatter.SIDEBAR_WIDTH, "too wide: " + plain(w));
+            joined.append(plain(w)).append(' ');
+        }
+        assertEquals("state, RTT, jitter, queue, loss, sndbuf, rwnd, CC, TPS, MSPT, CPU", joined.toString().trim());
+        assertTrue(BarFormatter.sidebarLines(d).size() <= 15);
+        assertEquals("✘ Something is very wrong", plain(BarFormatter.sidebarTitle(d)));
     }
 
     /** IPv4/TCP with timestamps over Ethernet: (1500-1448+38)/(1500+38) = 5.9%. */
@@ -184,8 +216,12 @@ class ReaderTest {
         TcpInfo bad = new TcpInfo(3, 1, 210_000, 60_000, 40_000, 1448, 1448, 1448, 9, 3, 2, 10, 1500, 50,
                 0, 0, 0, 0, 0, 0, 0, 1 << 20, 1 << 20, "cubic", TcpInfo.Source.KERNEL_FULL);
         d.t = bad; d.loopback = false; d.retxPerSec = 12;
-        assertEquals(java.util.Arrays.asList("state", "RTT", "jitter", "queue", "loss", "CC"),
+        assertEquals(java.util.Arrays.asList("state", "RTT", "jitter", "queue", "loss"),
                 Verdict.failed(Verdict.evaluate(d, new Verdict.Limits())));
+        assertEquals(java.util.Arrays.asList("CC"), Verdict.warned(Verdict.evaluate(d, new Verdict.Limits())));
+        Verdict.Limits strict = new Verdict.Limits();
+        strict.nonBbrFails = true; // non-bbr: fail
+        assertTrue(Verdict.failed(Verdict.evaluate(d, strict)).contains("CC"));
     }
 
     /** A value is red exactly when its verdict check fails, orange in between, green when good. */
@@ -193,13 +229,13 @@ class ReaderTest {
     void redMeansTheCheckFails() {
         Verdict.Limits l = new Verdict.Limits();
         assertEquals("§a", BarFormatter.rttColor(70_000, l));
-        assertEquals("§6", BarFormatter.rttColor(120_000, l));
+        assertEquals("§e", BarFormatter.rttColor(120_000, l));
         assertEquals("§c", BarFormatter.rttColor(151_000, l));
-        assertEquals("§6", BarFormatter.retxColor(3, l));
+        assertEquals("§e", BarFormatter.retxColor(3, l));
         assertEquals("§c", BarFormatter.retxColor(6, l));
-        assertEquals("§6", BarFormatter.tpsColor(19, l));
+        assertEquals("§e", BarFormatter.tpsColor(19, l));
         assertEquals("§c", BarFormatter.tpsColor(17.9, l));
-        assertEquals("§6", BarFormatter.msptColor(45, l));
+        assertEquals("§e", BarFormatter.msptColor(45, l));
         assertEquals("§c", BarFormatter.msptColor(51, l));
 
         // sweep many connections: every red value lines up with a failing check
@@ -212,7 +248,16 @@ class ReaderTest {
             BarFormatter.Data d = new BarFormatter.Data();
             d.t = t; d.rwndCapped = 0;
             d.retxPerSec = r.nextInt(10); d.tps = 15 + r.nextDouble() * 5; d.mspt = r.nextDouble() * 70; d.cpuPct = r.nextDouble() * 100;
-            java.util.List<String> failed = Verdict.failed(Verdict.evaluate(d, l));
+            java.util.List<Verdict.Check> checks = Verdict.evaluate(d, l);
+            java.util.List<String> failed = Verdict.failed(checks), warned = Verdict.warned(checks);
+            // yellow exactly when "could be better" (loss is also yellow when packets are lost but retx is fine)
+            assertEquals(warned.contains("RTT"), BarFormatter.rttColor(rtt, l).equals("§e"));
+            assertEquals(warned.contains("jitter"), BarFormatter.jitterColor(var, l).equals("§e"));
+            assertEquals(warned.contains("queue"), BarFormatter.queueColor(t.queueDelayUs(), l).equals("§e"));
+            assertEquals(warned.contains("TPS"), BarFormatter.tpsColor(d.tps, l).equals("§e"));
+            assertEquals(warned.contains("MSPT"), BarFormatter.msptColor(d.mspt, l).equals("§e"));
+            assertEquals(warned.contains("CPU"), BarFormatter.cpuColor(d.cpuPct, l).equals("§e"));
+            assertEquals(warned.contains("CC"), cc.equals("cubic"));
             assertEquals(failed.contains("RTT"), BarFormatter.rttColor(rtt, l).equals("§c"));
             assertEquals(failed.contains("jitter"), BarFormatter.jitterColor(var, l).equals("§c"));
             assertEquals(failed.contains("queue"), BarFormatter.queueColor(t.queueDelayUs(), l).equals("§c"));
@@ -223,11 +268,37 @@ class ReaderTest {
             assertEquals(failed.contains("CPU"), BarFormatter.cpuColor(d.cpuPct, l).equals("§c"));
             assertEquals(failed.contains("CC"), BarFormatter.ccColor(t, l).equals("§c"));
             // and it shows up that way in every mode
-            String want = failed.contains("CC") ? "§ccubic" : "§abbr";
+            String want = cc.equals("cubic") ? "§ecubic" : "§abbr";
             assertTrue(BarFormatter.format(BarFormatter.Mode.CLASSIC, d).contains(want));
             assertTrue(BarFormatter.format(BarFormatter.Mode.SHORT, d).contains(want));
             assertTrue(String.join("", BarFormatter.sidebarLines(d)).contains(want));
         }
+    }
+
+    /** Heap and GC come from the real JVM: allocating garbage and forcing a GC is seen. */
+    @Test
+    void heapAndGcAreLive() throws Exception {
+        ProcessStats p = new ProcessStats();
+        p.sample();
+        assertTrue(p.heapUsed() > 0 && p.heapMax() >= p.heapUsed());
+        assertEquals(-1, p.secondsSinceGc(), 0.0);
+        for (int i = 0; i < 50; i++) { byte[] junk = new byte[1 << 20]; junk[0] = 1; }
+        System.gc();
+        Thread.sleep(100);
+        p.sample();
+        assertTrue(p.secondsSinceGc() >= 0 && p.secondsSinceGc() < 5, "GC seen: " + p.secondsSinceGc());
+    }
+
+    /** Machine CPU and RAM read from /proc, like top and free. */
+    @Test
+    void systemStatsFromProc() throws Exception {
+        SystemStats s = new SystemStats();
+        s.sample();
+        Thread.sleep(60);
+        s.sample();
+        System.out.println("SYS cpu=" + s.cpuPct() + "% mem=" + (s.memUsed() >> 20) + "/" + (s.memTotal() >> 20) + " MB");
+        assertTrue(s.memTotal() > 0 && s.memUsed() > 0 && s.memUsed() < s.memTotal());
+        assertTrue(s.cpuPct() >= 0 && s.cpuPct() <= 100);
     }
 
     @Test

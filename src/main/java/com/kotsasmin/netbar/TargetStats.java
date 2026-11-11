@@ -53,10 +53,12 @@ final class TargetStats {
         }
         d.open = open;
         d.failed = Verdict.failed(checks);
+        d.warned = Verdict.warned(checks);
     }
 
     java.util.List<Verdict.Check> checks() { return checks; }
     boolean isOpen() { return open; }
+    boolean hasWarnings() { return !Verdict.warned(checks).isEmpty(); }
 
     void sample(Player p, long tick, SocketProbe probe) {
         if (tick == sampledTick) return;

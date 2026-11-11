@@ -1,12 +1,16 @@
-# NetBar health verdict: green ✔ = every check passes, red ✘ = something's off (the bar says what).
-# A check the server can't measure is skipped, never failed. /netbar status shows each one.
+# NetBar health verdict:
+#   green ✔  every check is good
+#   yellow ✔ nothing is bad, but something could be better
+#   red ✘    something is past its limit (the bar says what)
+# Values turn yellow at about half of these limits and red past them.
+# A check the server can't measure is skipped. /netbar status shows each one.
 # Change values here, then /netbar reload.
 
 verdict:
-  # Seconds the connection must stay clean before ✘ turns back into ✔.
+  # Seconds the connection must stay clean before a red ✘ goes back to ✔.
   reopen-after-seconds: 2.0
 
-  # Round-trip time and its variation. Note: on quiet connections (localhost, an idle player)
+  # Round-trip time and its variation. On quiet connections (localhost, an idle player)
   # the kernel's RTT includes up to ~40 ms of delayed-ACK wait, so don't set these too low.
   max-rtt-ms: 150
   max-jitter-ms: 50
@@ -14,14 +18,14 @@ verdict:
   # RTT minus the lowest RTT seen: time spent waiting in buffers (bufferbloat).
   max-queue-delay-ms: 100
 
-  # Retransmitted segments per second before it counts as loss.
+  # Retransmitted segments per second before it's a problem (any at all = yellow).
   max-retransmits-per-second: 5
 
   # Bytes queued in the socket that TCP hasn't sent yet.
   max-unsent-kb: 256
 
-  # Congestion control must be some BBR version (bbr, bbr2, bbr v3).
-  require-bbr: true
+  # Congestion control that isn't BBR (cubic, reno, ...): warn = yellow, fail = red.
+  non-bbr: warn
 
   min-tps: 18
   max-mspt: 50
