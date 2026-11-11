@@ -27,6 +27,7 @@ final class TargetStats {
 
     TcpInfo info;
     boolean loopback;
+    boolean ipv6;
     double speedBps;
 
     private long verdictTick = Long.MIN_VALUE;
@@ -70,6 +71,7 @@ final class TargetStats {
         if (ch != null && ch.remoteAddress() instanceof InetSocketAddress) {
             InetSocketAddress a = (InetSocketAddress) ch.remoteAddress();
             loopback = a.getAddress() != null && a.getAddress().isLoopbackAddress();
+            ipv6 = a.getAddress() instanceof java.net.Inet6Address;
         }
 
         info = probe.read(ch);

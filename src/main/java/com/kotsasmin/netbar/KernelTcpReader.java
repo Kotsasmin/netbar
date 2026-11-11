@@ -18,7 +18,7 @@ final class KernelTcpReader {
     private static final int SOL_SOCKET = 1, SO_SNDBUF = 7, SO_RCVBUF = 8;
 
     // struct tcp_info offsets
-    private static final int OFF_CA_STATE = 1;
+    private static final int OFF_CA_STATE = 1, OFF_OPTIONS = 5;
     private static final int OFF_SND_MSS = 16, OFF_RCV_MSS = 20, OFF_UNACKED = 24, OFF_LOST = 32, OFF_RETRANS = 36;
     private static final int OFF_PMTU = 60, OFF_RTT = 68, OFF_RTTVAR = 72, OFF_SND_CWND = 80, OFF_ADVMSS = 84;
     private static final int OFF_TOTAL_RETRANS = 100;
@@ -55,7 +55,7 @@ final class KernelTcpReader {
         if (n < OFF_TOTAL_RETRANS + 4) return null;
 
         return new TcpInfo(
-                m.getByte(OFF_CA_STATE) & 0xff,
+                m.getByte(OFF_CA_STATE) & 0xff, m.getByte(OFF_OPTIONS) & 0xff,
                 u32(m, OFF_RTT), u32(m, OFF_RTTVAR),
                 n >= OFF_MIN_RTT + 4 ? u32(m, OFF_MIN_RTT) : -1,
                 u32(m, OFF_SND_MSS), u32(m, OFF_RCV_MSS), u32(m, OFF_ADVMSS),

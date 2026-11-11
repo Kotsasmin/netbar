@@ -14,7 +14,7 @@ final class NettyTcpReader {
         EpollSocketChannel ep = (EpollSocketChannel) ch;
         EpollTcpInfo t = ep.tcpInfo();
         return new TcpInfo(
-                t.caState(), t.rtt(), t.rttvar(), -1,
+                t.caState(), t.options(), t.rtt(), t.rttvar(), -1,
                 t.sndMss(), t.rcvMss(), t.advmss(),
                 t.unacked(), t.lost(), t.retrans(), t.sndCwnd(), t.pmtu(), t.totalRetrans(),
                 -1, -1, -1, -1, -1, -1, -1,

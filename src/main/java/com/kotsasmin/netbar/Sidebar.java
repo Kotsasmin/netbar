@@ -42,7 +42,27 @@ final class Sidebar {
         this.objective = board.registerNewObjective("netbar", "dummy");
         objective.setDisplaySlot(DisplaySlot.SIDEBAR);
         objective.setDisplayName("§6§lNetBar");
+        hideNumbers(objective);
         player.setScoreboard(board);
+    }
+
+    private String title = "§6§lNetBar";
+
+    void setTitle(String t) {
+        if (t.equals(title)) return;
+        title = t;
+        objective.setDisplayName(t.length() > 32 ? t.substring(0, 32) : t);
+    }
+
+    /** Paper 1.20.4+ can hide the red score numbers on the right; older versions keep them. */
+    private static void hideNumbers(Objective o) {
+        try {
+            Class<?> nf = Class.forName("io.papermc.paper.scoreboard.numbers.NumberFormat");
+            Object blank = nf.getMethod("blank").invoke(null);
+            // Through the public interface: the server's implementation class isn't accessible.
+            Objective.class.getMethod("numberFormat", nf).invoke(o, blank);
+        } catch (Throwable ignored) {
+        }
     }
 
     boolean isFor(Player p) {

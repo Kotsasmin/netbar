@@ -68,13 +68,19 @@ class ReaderTest {
             List<String> side = new java.util.ArrayList<String>();
             for (String line : BarFormatter.sidebarLines(d)) side.add(plain(line));
             System.out.println("SIDEBAR: " + side);
+            assertEquals(0, k.timestamps() ? 0 : 1, "loopback negotiates TCP timestamps");
             String all = String.join("\n", side);
             assertTrue(all.contains("Queue +"));
-            assertTrue(all.contains("Headers "));
+            assertTrue(all.contains("Hdr 0.08% 52B"), all); // 52 B of headers on a 65483 B loopback segment
+            assertTrue(all.contains("Fly 4.3 b/s"));
+            assertTrue(all.contains("CPU 4.5%"));
             assertTrue(all.contains("Real ↑2.0 ↓1.0 KB/s"));
             assertTrue(all.contains("Packets ↑40 ↓20/s"));
             assertTrue(all.contains("TPS 20.0 MSPT 1.2"));
             assertTrue(side.size() <= 15);
+            assertEquals("NetBar", plain(BarFormatter.sidebarTitle(d)));
+            assertEquals("✔ Everything is alright", side.get(0));
+            assertTrue(BarFormatter.sidebarLines(d).get(1).startsWith("§fRTT"), "labels are white");
             for (String line : side) assertTrue(line.length() <= 32, "sidebar line too long for 1.8: " + line);
             client.close().sync();
             server.close().sync();
@@ -87,7 +93,7 @@ class ReaderTest {
     @Test
     void streamValuesReproduce() {
         long mss = 8948, cwnd = Math.round(13.0 * 1024 * 1024 / mss);
-        TcpInfo t = new TcpInfo(0, 96_300, 3_600, 90_000, mss, 8948, 8948, 2, 0, 0, cwnd, 9000, 0,
+        TcpInfo t = new TcpInfo(0, 1, 96_300, 3_600, 90_000, mss, 8948, 8948, 2, 0, 0, cwnd, 9000, 0,
                 0, 0, 0, -1, -1, 0, 0, 8L << 20, 8L << 20, "bbr", TcpInfo.Source.KERNEL_FULL);
         assertEquals(138472, BarFormatter.windowRateKBps(t), 138472 * 0.01);
         BarFormatter.Data d = new BarFormatter.Data();
@@ -104,7 +110,7 @@ class ReaderTest {
     /** Fields the server can't provide are left off instead of showing junk. */
     @Test
     void missingFieldsAreSkipped() {
-        TcpInfo t = new TcpInfo(3, 50_000, 2_000, -1, 1448, 1448, 1448, 0, 2, 1, 10, 1500, 5,
+        TcpInfo t = new TcpInfo(3, 1, 50_000, 2_000, -1, 1448, 1448, 1448, 0, 2, 1, 10, 1500, 5,
                 -1, -1, -1, -1, -1, -1, -1, 87380, 87380, "cubic", TcpInfo.Source.NETTY_BASIC);
         BarFormatter.Data d = new BarFormatter.Data();
         d.t = t; d.retxPerSec = 3;
@@ -124,15 +130,19 @@ class ReaderTest {
         long skipped = checks.stream().filter(c -> c.ok == null).count();
         assertEquals(6, skipped);
         assertTrue(side.contains("Retx 3/s lost 2"));
+        assertTrue(side.startsWith("✘ Problem: state, CC"), side);
     }
 
     /** IPv4/TCP with timestamps over Ethernet: (1500-1448+38)/(1500+38) = 5.9%. */
     @Test
     void headerOverhead() {
-        TcpInfo t = new TcpInfo(0, 1, 1, 1, 1448, 1448, 1448, 0, 0, 0, 10, 1500, 0,
+        TcpInfo t = new TcpInfo(0, 1, 1, 1, 1, 1448, 1448, 1448, 0, 0, 0, 10, 1500, 0,
                 0, 0, 0, 0, 0, 0, 0, 1, 1, "cubic", TcpInfo.Source.KERNEL_FULL);
-        assertEquals(90.0 * 100 / 1538, BarFormatter.headerOverheadPct(t, false), 1e-9);
-        assertEquals(52.0 * 100 / 1500, BarFormatter.headerOverheadPct(t, true), 1e-9);
+        // IPv4 20 + TCP 20 + timestamps 12 = 52 B of headers on a 1448 B payload, + 38 B Ethernet framing
+        assertEquals(52, BarFormatter.headerBytes(t, false));
+        assertEquals(90.0 * 100 / 1538, BarFormatter.headerOverheadPct(t, false, false), 1e-9);
+        assertEquals(52.0 * 100 / 1500, BarFormatter.headerOverheadPct(t, true, false), 1e-9);
+        assertEquals(72, BarFormatter.headerBytes(t, true)); // IPv6
     }
 
     /** Real trace to localhost: the kernel answers the UDP probe with ICMP port unreachable. */
@@ -150,7 +160,7 @@ class ReaderTest {
 
     @Test
     void verdictOpenOnlyWhenEverythingPasses() {
-        TcpInfo good = new TcpInfo(0, 30_000, 2_000, 28_000, 1448, 1448, 1448, 0, 0, 0, 10, 1500, 0,
+        TcpInfo good = new TcpInfo(0, 1, 30_000, 2_000, 28_000, 1448, 1448, 1448, 0, 0, 0, 10, 1500, 0,
                 0, 0, 0, 0, 0, 0, 0, 1 << 20, 1 << 20, "bbr", TcpInfo.Source.KERNEL_FULL);
         BarFormatter.Data d = new BarFormatter.Data();
         d.t = good; d.retxPerSec = 0; d.rwndCapped = 0; d.tps = 20; d.mspt = 5; d.cpuPct = 10;
@@ -160,12 +170,12 @@ class ReaderTest {
         assertEquals(java.util.Arrays.asList("TPS", "CPU"), Verdict.failed(Verdict.evaluate(d, new Verdict.Limits())));
 
         // localhost with delayed ACKs (RTT ~25 ms) is healthy under the relaxed limits
-        TcpInfo local = new TcpInfo(0, 25_600, 10_900, 50, 65483, 536, 65483, 0, 0, 0, 10, 65536, 0,
+        TcpInfo local = new TcpInfo(0, 1, 25_600, 10_900, 50, 65483, 536, 65483, 0, 0, 0, 10, 65536, 0,
                 0, 0, 0, 0, 0, 0, 0, 1 << 20, 1 << 20, "bbr", TcpInfo.Source.KERNEL_FULL);
         d.t = local; d.tps = 20; d.cpuPct = 10; d.loopback = true;
         assertTrue(Verdict.failed(Verdict.evaluate(d, new Verdict.Limits())).isEmpty());
         // a real lossy, bloated player link fails
-        TcpInfo bad = new TcpInfo(3, 210_000, 60_000, 40_000, 1448, 1448, 1448, 9, 3, 2, 10, 1500, 50,
+        TcpInfo bad = new TcpInfo(3, 1, 210_000, 60_000, 40_000, 1448, 1448, 1448, 9, 3, 2, 10, 1500, 50,
                 0, 0, 0, 0, 0, 0, 0, 1 << 20, 1 << 20, "cubic", TcpInfo.Source.KERNEL_FULL);
         d.t = bad; d.loopback = false; d.retxPerSec = 12;
         assertEquals(java.util.Arrays.asList("state", "RTT", "jitter", "queue", "loss", "CC"),

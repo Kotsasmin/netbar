@@ -10,6 +10,7 @@ public final class TcpInfo {
     public enum Source { KERNEL_FULL, NETTY_BASIC }
 
     private final int caState; // tcpi_ca_state: 0 Open, 1 Disorder, 2 CWR, 3 Recovery, 4 Loss
+    private final int options; // tcpi_options: 1 timestamps, 2 SACK, 4 window scale, 8 ECN
     private final long rttUs; // tcpi_rtt: smoothed RTT
     private final long rttVarUs; // tcpi_rttvar
     private final long minRttUs; // tcpi_min_rtt: windowed minimum RTT (path delay without queueing)
@@ -34,8 +35,9 @@ public final class TcpInfo {
     private final String congestion; // TCP_CONGESTION of this socket, e.g. "bbr", "cubic"; null if unknown
     private final Source source;
 
-    public TcpInfo(int caState, long rttUs, long rttVarUs, long minRttUs, long sndMss, long rcvMss, long advMss, long unacked, long lost, long retrans, long sndCwnd, long pmtu, long totalRetrans, long notsentBytes, long bytesAcked, long bytesReceived, long deliveryRate, long pacingRate, long sndbufLimitedUs, long rwndLimitedUs, long sndBuf, long rcvBuf, String congestion, Source source) {
+    public TcpInfo(int caState, int options, long rttUs, long rttVarUs, long minRttUs, long sndMss, long rcvMss, long advMss, long unacked, long lost, long retrans, long sndCwnd, long pmtu, long totalRetrans, long notsentBytes, long bytesAcked, long bytesReceived, long deliveryRate, long pacingRate, long sndbufLimitedUs, long rwndLimitedUs, long sndBuf, long rcvBuf, String congestion, Source source) {
         this.caState = caState;
+        this.options = options;
         this.rttUs = rttUs;
         this.rttVarUs = rttVarUs;
         this.minRttUs = minRttUs;
@@ -62,6 +64,8 @@ public final class TcpInfo {
     }
 
     public int caState() { return caState; }
+    public int options() { return options; }
+    public boolean timestamps() { return (options & 1) != 0; }
     public long rttUs() { return rttUs; }
     public long rttVarUs() { return rttVarUs; }
     public long minRttUs() { return minRttUs; }

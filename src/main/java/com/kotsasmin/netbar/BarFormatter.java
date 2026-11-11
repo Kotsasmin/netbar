@@ -36,6 +36,7 @@ public final class BarFormatter {
         public boolean sndbufCapped;
         public int rwndCapped = -1;
         public boolean loopback;
+        public boolean ipv6;
         public double retxPerSec = -1, txBps = -1, rxBps = -1, pktInPerSec = -1, pktOutPerSec = -1;
         public double tps = -1, mspt = -1, allocMBps = -1, cpuPct = -1, speedBps;
         public String watching; // name of the player being watched, or null for yourself
@@ -48,6 +49,8 @@ public final class BarFormatter {
     /** Ethernet framing on the wire per packet: 14 header + 4 FCS + 8 preamble + 12 inter-frame gap. */
     static final int ETHERNET_OVERHEAD = 38;
 
+    /** Sidebar labels are white: grey is unreadable over bright sky. */
+    private static final String SIDE_LABEL = "§f";
     private static final String LABEL = "§7", SEP = " §8| ", GREEN = "§a", AQUA = "§b", RED = "§c",
             PURPLE = "§d", YELLOW = "§e", WHITE = "§f", GOLD = "§6";
 
@@ -104,32 +107,46 @@ public final class BarFormatter {
     }
 
     /**
-     * FULL mode's sidebar: one value per line, top to bottom. Values this server can't provide are
-     * left out. Each line stays under 32 visible characters so it fits the 1.8 - 1.12 limit.
+     * FULL mode: everything in one sidebar, one value per line (max 15). Values this server can't
+     * provide are left out. Lines stay under 32 visible characters for the 1.8 - 1.12 limit.
      */
     public static java.util.List<String> sidebarLines(Data d) {
         java.util.List<String> l = new java.util.ArrayList<String>();
         TcpInfo t = d.t;
-        l.add(verdict(d, true));
+        final String LABEL = SIDE_LABEL; // bright white labels: readable over sky and snow
+        l.add(d.open ? GREEN + "✔ Everything is alright"
+                : RED + "✘ Problem: " + (d.failed.isEmpty() ? "recovering" : join(d.failed)));
         l.add(LABEL + "RTT " + rttColor(t.rttUs()) + ms(t.rttUs()) + LABEL + " ±" + ms(t.rttVarUs()) + " ms");
         if (t.queueDelayUs() >= 0) l.add(LABEL + "Queue " + queueColor(t.queueDelayUs()) + "+" + ms(t.queueDelayUs()) + LABEL + " ms");
         boolean jumbo = t.sndMss() > STANDARD_MAX_MSS;
-        l.add(LABEL + "MSS " + (jumbo ? GREEN + "jumbo " : AQUA + "normal ") + LABEL + t.sndMss() + "/" + t.rcvMss());
-        if (t.pmtu() > 0 && t.sndMss() > 0 && t.pmtu() > t.sndMss()) {
-            l.add(LABEL + "Headers " + WHITE + f("%.1f%%", headerOverheadPct(t, d.loopback)) + LABEL + " MTU " + t.pmtu());
-        }
-        l.add(LABEL + "CC " + ccColor(t) + CongestionControl.label(t.congestion()));
-        if (t.pacingRate() > 0) l.add(LABEL + "Pace " + WHITE + rate(t.pacingRate()));
+        l.add(LABEL + "MSS " + (jumbo ? GREEN + "jumbo " : AQUA + "normal ") + LABEL + t.sndMss() + "/" + t.rcvMss() + " a" + t.advMss());
+        l.add(LABEL + "Hdr " + WHITE + f("%.2f%%", headerOverheadPct(t, d.loopback, d.ipv6)) + LABEL + " " + headerBytes(t, d.ipv6) + "B MTU " + t.pmtu());
+        l.add(LABEL + "CC " + ccColor(t) + CongestionControl.label(t.congestion()) + (t.pacingRate() > 0 ? LABEL + " pace " + WHITE + rate(t.pacingRate()) : ""));
         l.add(LABEL + "CWND " + GREEN + size(t.cwndBytes()) + LABEL + " ~" + windowRateKBps(t) + " KB/s");
         l.add(LABEL + "Buf S:" + AQUA + size(t.sndBuf()) + LABEL + " R:" + AQUA + size(t.rcvBuf()));
         if (d.txBps >= 0 && d.rxBps >= 0) l.add(LABEL + "Real " + WHITE + "↑" + kb(d.txBps) + " ↓" + kb(d.rxBps) + LABEL + " KB/s");
-        if (t.notsentBytes() >= 0) l.add(LABEL + "Unsent " + (t.notsentBytes() > 0 ? YELLOW : WHITE) + size(t.notsentBytes()));
-        if (d.retxPerSec >= 0) l.add(LABEL + "Retx " + (d.retxPerSec > 0 ? RED : GREEN) + f("%.0f", d.retxPerSec) + LABEL + "/s lost " + (t.lost() > 0 ? RED : GREEN) + t.lost());
+        String loss = d.retxPerSec >= 0 ? LABEL + "Retx " + (d.retxPerSec > 0 ? RED : GREEN) + f("%.0f", d.retxPerSec) + LABEL + "/s lost " + (t.lost() > 0 ? RED : GREEN) + t.lost() : null;
+        if (loss != null) l.add(loss);
+        if (t.notsentBytes() >= 0) l.add(LABEL + "Queued " + (t.notsentBytes() > 0 ? YELLOW : WHITE) + size(t.notsentBytes()) + LABEL + " unsent");
         if (d.pktInPerSec >= 0 && d.pktOutPerSec >= 0) l.add(LABEL + "Packets " + WHITE + "↑" + Math.round(d.pktOutPerSec) + " ↓" + Math.round(d.pktInPerSec) + LABEL + "/s");
         if (d.tps >= 0) l.add(LABEL + "TPS " + tpsColor(d.tps) + f("%.1f", d.tps) + (d.mspt >= 0 ? LABEL + " MSPT " + msptColor(d.mspt) + f("%.1f", d.mspt) : ""));
+        if (d.allocMBps >= 0 || d.cpuPct >= 0) {
+            l.add(LABEL + (d.allocMBps >= 0 ? "Alloc " + AQUA + f("%.0f", d.allocMBps) + LABEL + " MB/s " : "")
+                    + (d.cpuPct >= 0 ? "CPU " + pctColor(d.cpuPct) + f("%.1f%%", d.cpuPct) : ""));
+        }
+        l.add(LABEL + "Fly " + WHITE + f("%.1f", d.speedBps) + LABEL + " b/s");
         String warn = (d.sndbufCapped ? "sndbuf " : "") + (d.rwndCapped == 1 ? "rwnd" : "");
         if (!warn.isEmpty()) l.add(GOLD + "⚠ cap: " + warn.trim());
+        // 15 lines max: if a warning pushed it over, drop "Queued" (the least important)
+        if (l.size() > 15) {
+            for (int i = 0; i < l.size(); i++) if (l.get(i).startsWith(LABEL + "Queued")) { l.remove(i); break; }
+        }
         return l;
+    }
+
+    /** Sidebar title: NetBar, plus whose connection when watching someone else. */
+    public static String sidebarTitle(Data d) {
+        return GOLD + "§lNetBar" + (d.watching != null ? " " + YELLOW + d.watching : "");
     }
 
     private static String verdict(Data d, boolean withReasons) {
@@ -166,13 +183,21 @@ public final class BarFormatter {
     }
 
     /**
-     * Share of each full-size packet on the wire that isn't payload: IP + TCP headers and options
-     * (path MTU minus MSS) plus Ethernet framing, which loopback doesn't have.
+     * Header bytes on each TCP segment: IPv4 20 / IPv6 40, TCP 20, plus 12 for the timestamp
+     * option when the connection negotiated it (tcpi_options bit 1).
      */
-    public static double headerOverheadPct(TcpInfo t, boolean loopback) {
-        long hdr = t.pmtu() - t.sndMss();
+    public static int headerBytes(TcpInfo t, boolean ipv6) {
+        return (ipv6 ? 40 : 20) + 20 + (t.timestamps() ? 12 : 0);
+    }
+
+    /**
+     * Share of each full-size segment on the wire that isn't payload: IP + TCP headers, plus
+     * Ethernet framing (14 header + 4 FCS + 8 preamble + 12 gap = 38 B), which loopback doesn't have.
+     */
+    public static double headerOverheadPct(TcpInfo t, boolean loopback, boolean ipv6) {
+        int hdr = headerBytes(t, ipv6);
         int eth = loopback ? 0 : ETHERNET_OVERHEAD;
-        return (hdr + eth) * 100.0 / (t.pmtu() + eth);
+        return (hdr + eth) * 100.0 / (t.sndMss() + hdr + eth);
     }
 
     static String ms(long us) {

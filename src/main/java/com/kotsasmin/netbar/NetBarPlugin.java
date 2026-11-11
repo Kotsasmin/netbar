@@ -80,6 +80,7 @@ public final class NetBarPlugin extends JavaPlugin implements TabExecutor, Liste
 
     private void refresh() {
         tick++;
+        serverStats.onTick();
         processStats.sample();
         double tps = -2, mspt = -2;
         for (Player admin : Bukkit.getOnlinePlayers()) {
@@ -109,6 +110,7 @@ public final class NetBarPlugin extends JavaPlugin implements TabExecutor, Liste
             d.sndbufCapped = ts.sndbufCapped();
             d.rwndCapped = ts.rwndCapped();
             d.loopback = ts.loopback;
+            d.ipv6 = ts.ipv6;
             d.retxPerSec = ts.retxPerSec();
             d.txBps = ts.txBytesPerSec();
             d.rxBps = ts.rxBytesPerSec();
@@ -122,14 +124,16 @@ public final class NetBarPlugin extends JavaPlugin implements TabExecutor, Liste
             d.watching = target == admin ? null : target.getName();
             ts.applyVerdict(d, limits, tick);
             BarFormatter.Mode mode = settings.mode(admin.getUniqueId());
-            actionBar.send(admin, BarFormatter.format(mode, d));
+            if (mode != BarFormatter.Mode.FULL) actionBar.send(admin, BarFormatter.format(mode, d));
             if (mode == BarFormatter.Mode.FULL) {
                 Sidebar sb = sidebars.get(admin.getUniqueId());
                 if (sb == null || !sb.isFor(admin)) {
                     if (sb != null) sb.remove();
                     sb = new Sidebar(admin);
                     sidebars.put(admin.getUniqueId(), sb);
+                    actionBar.clear(admin); // full mode lives entirely in the sidebar
                 }
+                sb.setTitle(BarFormatter.sidebarTitle(d));
                 sb.update(BarFormatter.sidebarLines(d));
             } else {
                 removeSidebar(admin);
@@ -297,7 +301,7 @@ public final class NetBarPlugin extends JavaPlugin implements TabExecutor, Liste
         l.add("§6NetBar " + getDescription().getVersion() + " on " + Bukkit.getVersion() + ", Java " + System.getProperty("java.version"));
         l.add(mark(probe.hasKernelReader()) + "Kernel tcp_info (full)" + (probe.hasKernelReader() ? "" : " §8- " + probe.kernelError() + "; using Netty fallback (fewer fields)"));
         l.add(mark(actionBar.available()) + "Action bar §8- " + actionBar.method());
-        l.add(mark(!serverStats.tpsSource().equals("none")) + "TPS §8- " + serverStats.tpsSource());
+        l.add(mark(true) + "TPS §8- " + serverStats.tpsSource());
         l.add(mark(!serverStats.msptSource().equals("none")) + "MSPT §8- " + serverStats.msptSource());
         l.add(mark(!processStats.allocSource().equals("none")) + "Alloc §8- " + processStats.allocSource());
         l.add(mark(!processStats.cpuSource().equals("none")) + "CPU §8- " + processStats.cpuSource());
