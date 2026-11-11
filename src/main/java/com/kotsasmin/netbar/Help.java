@@ -14,10 +14,10 @@ final class Help {
             {"Buf S: R:", "Socket send / receive buffer sizes as the kernel reports them (Linux reports double what was requested)."},
             {"Open", "Congestion state: Open (healthy), Disorder (reordering/dup ACKs), CWR (slowed after ECN), Recovery (fast retransmit), Loss (timeout)."},
             {"~KB/s", "CWND ÷ RTT: the most the current window allows per second. A ceiling, not measured traffic."},
-            {"Alloc", "How fast the server's JVM allocates memory (MB/s). High values mean more garbage collection."},
-            {"CPU", "Server process CPU use, as a share of all cores."},
-            {"⚠ sndbuf cap", "Shown when the kernel held back sending in the last second because the send buffer was full. Raise SO_SNDBUF / net.core.wmem_max."},
-            {"fly:N", "Your 3D movement speed in blocks/s over the last second (walking ≈ 4.3, sprinting ≈ 5.6, creative flying ≈ 10.9)."},
+            {"Alloc", "How fast the server's JVM allocates memory (MB/s, rolling 1 s, updated every tick). High values mean more garbage collection."},
+            {"CPU", "Server process CPU time as a share of all cores (rolling 1 s, updated every tick)."},
+            {"⚠ sndbuf cap", "The kernel held back sending because the send buffer was full (checked every tick, kept up for 1 s). Raise SO_SNDBUF / net.core.wmem_max."},
+            {"fly:N", "Your 3D movement speed in blocks/s, measured every tick (walking ≈ 4.3, sprinting ≈ 5.6, creative flying ≈ 10.9)."},
     };
 
     static void send(CommandSender s) {

@@ -8,11 +8,15 @@ RTT 96.3±3.6ms | MSS jumbo (8948/8948 adv:8948) | CC bbr v1 | CWND 13.0 MB | Bu
 
 This repository used to hold SocketGuard, a client-side Fabric mod. It is now a server plugin: players install nothing, and the plugin can see server-side values a client never can (send buffer, congestion window, congestion-control algorithm, server CPU and allocation).
 
-## Requirements
+## Compatibility
 
-- Paper 1.21 or newer (tested on Paper 26.3 build 248)
-- Linux, with Paper's native (epoll) transport enabled, which is the default on Linux
-- Java 21+ (whatever your Paper version needs)
+| | Supported |
+|---|---|
+| Server | **Paper 1.21 – 26.3** and Paper forks such as Purpur. Played and tested on Paper 26.3 build 248. |
+| Not supported | Spigot/CraftBukkit (no Adventure action-bar API), Folia (different scheduler), proxies (Velocity/Bungee) |
+| Java | 21 or newer: whatever your Paper version requires (26.x needs 25+) |
+| OS | **Linux** with Paper's native epoll transport (the default on Linux). On Windows or macOS there is no kernel `tcp_info`, so the bar shows an error. |
+| Kernel | Any modern Linux. `⚠ sndbuf cap` from the kernel needs 4.10+; older kernels fall back to the CWND > buffer rule. |
 
 ## Commands and permissions
 
@@ -26,7 +30,9 @@ Permission `netbar.use` (default: op) controls both the command and seeing the b
 
 ## What each field means and where it comes from
 
-Every network field comes from `getsockopt(TCP_INFO)` on the player's own socket, read through JNA (which ships inside the Minecraft server jar), at the offsets of Linux `struct tcp_info`. The bar refreshes once a second.
+Every network field comes from `getsockopt(TCP_INFO)` on the player's own socket, read through JNA (which ships inside the Minecraft server jar), at the offsets of Linux `struct tcp_info`.
+
+The bar is rebuilt and sent **every server tick (20 times a second)**, so every value is live. Network fields are read fresh from the kernel each tick. Alloc and CPU are sampled each tick as a rolling 1-second rate, so they move every tick without single-tick noise. Speed is the distance moved since the previous tick × 20.
 
 | Field | Meaning | Source |
 |---|---|---|
@@ -37,10 +43,10 @@ Every network field comes from `getsockopt(TCP_INFO)` on the player's own socket
 | `Buf S: R:` | Socket send / receive buffer sizes as the kernel reports them. Linux reports double the requested value. | `SO_SNDBUF`, `SO_RCVBUF` |
 | `Open` | Congestion state: Open, Disorder, CWR, Recovery, Loss. | `tcpi_ca_state` |
 | `~KB/s` | CWND ÷ RTT: the most the current window allows per second. This is how the original stream bar computes it (13.0 MB ÷ 96.3 ms ≈ 138k KB/s). A ceiling, not measured traffic. | computed |
-| `Alloc` | JVM allocation rate in MB/s. | `ThreadMXBean.getTotalThreadAllocatedBytes()` delta |
-| `CPU` | Server process CPU use, as a share of all cores. | `OperatingSystemMXBean.getProcessCpuLoad()` |
-| `⚠ sndbuf cap` | The kernel held back sending in the last second because the send buffer was full. | `tcpi_sndbuf_limited` increased |
-| `fly:N` | Your 3D movement speed in blocks/s over the last second (walk ≈ 4.3, sprint ≈ 5.6, creative fly ≈ 10.9). | server-side position delta |
+| `Alloc` | JVM allocation rate in MB/s, rolling 1 s. | `ThreadMXBean.getTotalThreadAllocatedBytes()` delta |
+| `CPU` | Server process CPU time as a share of all cores, rolling 1 s. | `OperatingSystemMXBean.getProcessCpuTime()` delta |
+| `⚠ sndbuf cap` | The kernel held back sending because the send buffer was full. Checked every tick, kept on screen for 1 s so it is readable. | `tcpi_sndbuf_limited` increased |
+| `fly:N` | Your 3D movement speed in blocks/s, per tick (walk ≈ 4.3, sprint ≈ 5.6, creative fly ≈ 10.9). | server-side position delta × 20 |
 
 Units are binary (1 KB = 1024 bytes).
 

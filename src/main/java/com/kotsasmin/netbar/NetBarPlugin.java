@@ -20,14 +20,23 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public final class NetBarPlugin extends JavaPlugin implements TabExecutor, Listener {
     static final String PERM = "netbar.use";
-    private static final long REFRESH_TICKS = 20; // once a second, like the stream bar
+    /** Every server tick (20/s): the fastest a server can push an action bar. */
+    private static final long REFRESH_TICKS = 1;
+    /** How long "⚠ sndbuf cap" stays up after the kernel last reported a send-buffer limit. */
+    private static final long SNDBUF_HOLD_NANOS = 1_000_000_000L;
 
     private ToggleStore toggles;
     private SocketProbe probe;
     private final ProcessStats stats = new ProcessStats();
     private final SpeedTracker speed = new SpeedTracker();
-    /** Last cumulative tcpi_sndbuf_limited per player, to tell whether the buffer limited sending this second. */
-    private final Map<UUID, Long> lastSndbufLimited = new ConcurrentHashMap<>();
+
+    /** Per player: last cumulative tcpi_sndbuf_limited, and when it last went up. */
+    private static final class SndbufState {
+        long lastValue = -1;
+        long lastIncreaseNanos = Long.MIN_VALUE;
+    }
+
+    private final Map<UUID, SndbufState> sndbuf = new ConcurrentHashMap<>();
 
     @Override
     public void onEnable() {
@@ -44,16 +53,11 @@ public final class NetBarPlugin extends JavaPlugin implements TabExecutor, Liste
     }
 
     private void refresh() {
-        boolean sampled = false;
+        stats.sample();
         for (Player p : Bukkit.getOnlinePlayers()) {
             if (!toggles.isOn(p.getUniqueId()) || !p.hasPermission(PERM)) continue;
-            if (!sampled) {
-                stats.sample();
-                sampled = true;
-            }
             p.sendActionBar(barFor(p));
         }
-        if (!sampled) stats.sample(); // keep the alloc baseline fresh
     }
 
     private Component barFor(Player p) {
@@ -67,21 +71,25 @@ public final class NetBarPlugin extends JavaPlugin implements TabExecutor, Liste
     }
 
     /**
-     * True when the kernel says sending was held back by the send buffer since the last refresh.
-     * Without that counter (Netty fallback) it uses the same rule the stream bar appears to use:
+     * True when the kernel reported sending held back by the send buffer within the last second.
+     * The counter is read every tick; the 1 s hold only keeps the warning readable.
+     * Without that counter (Netty fallback) it uses the rule the stream bar appears to use:
      * the congestion window is larger than the usable half of SO_SNDBUF.
      */
     private boolean sndbufCapped(UUID id, TcpInfo t) {
         if (t.sndbufLimitedUs() >= 0) {
-            Long prev = lastSndbufLimited.put(id, t.sndbufLimitedUs());
-            return prev != null && t.sndbufLimitedUs() > prev;
+            long now = System.nanoTime();
+            SndbufState s = sndbuf.computeIfAbsent(id, k -> new SndbufState());
+            if (s.lastValue >= 0 && t.sndbufLimitedUs() > s.lastValue) s.lastIncreaseNanos = now;
+            s.lastValue = t.sndbufLimitedUs();
+            return s.lastIncreaseNanos != Long.MIN_VALUE && now - s.lastIncreaseNanos < SNDBUF_HOLD_NANOS;
         }
         return t.sndBuf() > 0 && t.cwndBytes() > t.sndBuf() / 2;
     }
 
     @EventHandler
     public void onQuit(PlayerQuitEvent e) {
-        lastSndbufLimited.remove(e.getPlayer().getUniqueId());
+        sndbuf.remove(e.getPlayer().getUniqueId());
         speed.forget(e.getPlayer().getUniqueId());
     }
 
@@ -101,7 +109,7 @@ public final class NetBarPlugin extends JavaPlugin implements TabExecutor, Liste
                     return true;
                 }
                 boolean on = toggles.toggle(p.getUniqueId());
-                lastSndbufLimited.remove(p.getUniqueId());
+                sndbuf.remove(p.getUniqueId());
                 p.sendMessage(Component.text("NetBar " + (on ? "on" : "off") + ".",
                         on ? NamedTextColor.GREEN : NamedTextColor.GRAY));
                 if (!on) p.sendActionBar(Component.empty());
