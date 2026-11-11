@@ -14,7 +14,7 @@ works on **paper 1.8.8 up to 26.3** (tested 1.8.8, 1.12.2, 1.16.5, 1.20.4, 1.21.
 |---|---|
 | `/netbar toggle` | turn the bar on/off for you. off by default, remembered per admin |
 | `/netbar mode classic` | the stream style bar (default) |
-| `/netbar mode full` | same bar + a sidebar with evry extra value on its own line |
+| `/netbar mode full` | evrything in one sidebar, one value per line. title says if everything is alright or whats the problem |
 | `/netbar mode short` | small one line version |
 | `/netbar watch <player>` | look at someone elses connection. `/netbar watch` to go back to yours |
 | `/netbar trace [player]` | traceroute to a player, hop by hop (no root needed) |
@@ -46,6 +46,15 @@ green ✔ means everything is fine. red ✘ means something isnt, and in full/sh
 TCP state (not recovering from loss), RTT ≤ 150ms, jitter ≤ 50ms, queue delay ≤ 100ms, retransmits ≤ 5/s, congestion control is bbr, no buffer caps, unsent ≤ 256KB, TPS ≥ 18, MSPT ≤ 50, CPU ≤ 90%
 
 all limits are in `config.yml`. if your server cant measure something that check is skipped not failed
+
+### colours
+
+same in every mode and they change every tick:
+
+- green = good
+- orange = ok but could be better
+- red = bad, and its the exact limit that gives you the ✘ (so cubic shows up red if you require bbr)
+- aqua = just info, not graded
 
 ## notes
 

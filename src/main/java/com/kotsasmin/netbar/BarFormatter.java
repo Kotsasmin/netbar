@@ -40,6 +40,7 @@ public final class BarFormatter {
         public double retxPerSec = -1, txBps = -1, rxBps = -1, pktInPerSec = -1, pktOutPerSec = -1;
         public double tps = -1, mspt = -1, allocMBps = -1, cpuPct = -1, speedBps;
         public String watching; // name of the player being watched, or null for yourself
+        public Verdict.Limits limits = new Verdict.Limits(); // drives the colours, same as the verdict
         public boolean open = true;                       // health verdict
         public java.util.List<String> failed = new java.util.ArrayList<String>(); // failing check names
     }
@@ -52,7 +53,7 @@ public final class BarFormatter {
     /** Sidebar labels are white: grey is unreadable over bright sky. */
     private static final String SIDE_LABEL = "§f";
     private static final String LABEL = "§7", SEP = " §8| ", GREEN = "§a", AQUA = "§b", RED = "§c",
-            PURPLE = "§d", YELLOW = "§e", WHITE = "§f", GOLD = "§6";
+            YELLOW = "§e", WHITE = "§f", GOLD = "§6";
 
     private BarFormatter() {}
 
@@ -67,21 +68,21 @@ public final class BarFormatter {
         if (d.watching != null) b.append(YELLOW).append('[').append(d.watching).append("] ");
 
         // RTT (+ queue delay in short mode, where there's no sidebar)
-        b.append(LABEL).append("RTT ").append(rttColor(t.rttUs())).append(ms(t.rttUs()));
+        b.append(LABEL).append("RTT ").append(rttColor(t.rttUs(), d.limits)).append(ms(t.rttUs()));
         if (!shortMode) b.append(LABEL).append('±').append(ms(t.rttVarUs()));
         b.append(LABEL).append("ms");
-        if (shortMode && t.queueDelayUs() >= 0) b.append(' ').append(queueColor(t.queueDelayUs())).append('+').append(ms(t.queueDelayUs())).append(LABEL).append("ms q");
+        if (shortMode && t.queueDelayUs() >= 0) b.append(' ').append(queueColor(t.queueDelayUs(), d.limits)).append('+').append(ms(t.queueDelayUs())).append(LABEL).append("ms q");
 
         // MSS
         boolean jumbo = t.sndMss() > STANDARD_MAX_MSS;
-        b.append(SEP).append(LABEL).append("MSS ").append(jumbo ? GREEN + "jumbo" : AQUA + "normal");
+        b.append(SEP).append(LABEL).append("MSS ").append(AQUA).append(jumbo ? "jumbo" : "normal");
         if (!shortMode) b.append(LABEL).append(" (").append(t.sndMss()).append('/').append(t.rcvMss()).append(" adv:").append(t.advMss()).append(')');
 
         // Congestion control
-        b.append(SEP).append(LABEL).append("CC ").append(ccColor(t)).append(CongestionControl.label(t.congestion()));
+        b.append(SEP).append(LABEL).append("CC ").append(ccColor(t, d.limits)).append(CongestionControl.label(t.congestion()));
 
         // CWND
-        b.append(SEP).append(LABEL).append("CWND ").append(GREEN).append(size(t.cwndBytes()));
+        b.append(SEP).append(LABEL).append("CWND ").append(AQUA).append(size(t.cwndBytes()));
 
         // Buffers
         if (!shortMode) {
@@ -95,14 +96,14 @@ public final class BarFormatter {
         if (!shortMode) {
             b.append(SEP).append(LABEL).append('~').append(windowRateKBps(t)).append(" KB/s");
             if (d.allocMBps >= 0) b.append(SEP).append(LABEL).append("Alloc ").append(AQUA).append(f("%.1f MB/s", d.allocMBps));
-            if (d.cpuPct >= 0) b.append(SEP).append(LABEL).append("CPU ").append(pctColor(d.cpuPct)).append(f("%.1f%%", d.cpuPct));
-            if (d.mspt >= 0) b.append(SEP).append(LABEL).append("MSPT ").append(msptColor(d.mspt)).append(f("%.1f", d.mspt)).append(LABEL).append("ms");
+            if (d.cpuPct >= 0) b.append(SEP).append(LABEL).append("CPU ").append(cpuColor(d.cpuPct, d.limits)).append(f("%.1f%%", d.cpuPct));
+            if (d.mspt >= 0) b.append(SEP).append(LABEL).append("MSPT ").append(msptColor(d.mspt, d.limits)).append(f("%.1f", d.mspt)).append(LABEL).append("ms");
         } else {
-            if (d.retxPerSec >= 0) b.append(SEP).append(LABEL).append("retx ").append(d.retxPerSec > 0 ? RED : GREEN).append(f("%.0f", d.retxPerSec)).append(LABEL).append("/s");
-            if (d.tps >= 0) b.append(SEP).append(LABEL).append("TPS ").append(tpsColor(d.tps)).append(f("%.1f", d.tps));
+            if (d.retxPerSec >= 0) b.append(SEP).append(LABEL).append("retx ").append(retxColor(d.retxPerSec, d.limits)).append(f("%.0f", d.retxPerSec)).append(LABEL).append("/s");
+            if (d.tps >= 0) b.append(SEP).append(LABEL).append("TPS ").append(tpsColor(d.tps, d.limits)).append(f("%.1f", d.tps));
         }
 
-        if (d.sndbufCapped) b.append(SEP).append(GOLD).append("⚠ sndbuf cap");
+        if (d.sndbufCapped) b.append(SEP).append(RED).append("⚠ sndbuf cap");
         b.append(SEP).append(LABEL).append("fly:").append(WHITE).append(f("%.1f", d.speedBps));
         return b.toString();
     }
@@ -118,26 +119,26 @@ public final class BarFormatter {
         TcpInfo t = d.t;
         final String W = SIDE_LABEL, N = AQUA;
         if (d.watching != null) l.add(W + "Watching " + YELLOW + d.watching);
-        l.add(W + "RTT " + rttColor(t.rttUs()) + ms(t.rttUs()) + W + " ± " + jitterColor(t.rttVarUs()) + ms(t.rttVarUs()) + W + " ms");
-        if (t.queueDelayUs() >= 0) l.add(W + "Queue " + queueColor(t.queueDelayUs()) + "+" + ms(t.queueDelayUs()) + W + " ms");
+        l.add(W + "RTT " + rttColor(t.rttUs(), d.limits) + ms(t.rttUs()) + W + " ± " + jitterColor(t.rttVarUs(), d.limits) + ms(t.rttVarUs()) + W + " ms");
+        if (t.queueDelayUs() >= 0) l.add(W + "Queue " + queueColor(t.queueDelayUs(), d.limits) + "+" + ms(t.queueDelayUs()) + W + " ms");
         boolean jumbo = t.sndMss() > STANDARD_MAX_MSS;
-        l.add(W + "MSS " + (jumbo ? GREEN + "jumbo " : AQUA + "normal ") + N + t.sndMss() + W + "/" + N + t.rcvMss() + W + " adv " + N + t.advMss());
+        l.add(W + "MSS " + AQUA + (jumbo ? "jumbo " : "normal ") + N + t.sndMss() + W + "/" + N + t.rcvMss() + W + " adv " + N + t.advMss());
         l.add(W + "Hdr " + N + f("%.2f%%", headerOverheadPct(t, d.loopback, d.ipv6)) + W + " " + N + headerBytes(t, d.ipv6) + W + "B MTU " + N + t.pmtu());
-        l.add(W + "CC " + ccColor(t) + CongestionControl.label(t.congestion()) + (t.pacingRate() > 0 ? W + " pace " + rateColored(N, W, t.pacingRate()) : ""));
-        l.add(W + "CWND " + sizeColored(GREEN, W, t.cwndBytes()) + W + " ~" + N + windowRateKBps(t) + W + " KB/s");
+        l.add(W + "CC " + ccColor(t, d.limits) + CongestionControl.label(t.congestion()) + (t.pacingRate() > 0 ? W + " pace " + rateColored(N, W, t.pacingRate()) : ""));
+        l.add(W + "CWND " + sizeColored(N, W, t.cwndBytes()) + W + " ~" + N + windowRateKBps(t) + W + " KB/s");
         l.add(W + "Buf S:" + sizeColored(N, W, t.sndBuf()) + W + " R:" + sizeColored(N, W, t.rcvBuf()));
         if (d.txBps >= 0 && d.rxBps >= 0) l.add(W + "Real ↑" + N + kb(d.txBps) + W + " ↓" + N + kb(d.rxBps) + W + " KB/s");
-        if (d.retxPerSec >= 0) l.add(W + "Retx " + (d.retxPerSec > 0 ? RED : GREEN) + f("%.0f", d.retxPerSec) + W + "/s lost " + (t.lost() > 0 ? RED : GREEN) + t.lost());
-        if (t.notsentBytes() >= 0) l.add(W + "Queued " + sizeColored(t.notsentBytes() > 0 ? YELLOW : GREEN, W, t.notsentBytes()) + W + " unsent");
+        if (d.retxPerSec >= 0) l.add(W + "Retx " + retxColor(d.retxPerSec, d.limits) + f("%.0f", d.retxPerSec) + W + "/s lost " + (t.lost() > 0 ? GOLD : GREEN) + t.lost());
+        if (t.notsentBytes() >= 0) l.add(W + "Queued " + sizeColored(unsentColor(t.notsentBytes(), d.limits), W, t.notsentBytes()) + W + " unsent");
         if (d.pktInPerSec >= 0 && d.pktOutPerSec >= 0) l.add(W + "Packets ↑" + N + Math.round(d.pktOutPerSec) + W + " ↓" + N + Math.round(d.pktInPerSec) + W + "/s");
-        if (d.tps >= 0) l.add(W + "TPS " + tpsColor(d.tps) + f("%.1f", d.tps) + (d.mspt >= 0 ? W + " MSPT " + msptColor(d.mspt) + f("%.1f", d.mspt) + W + " ms" : ""));
+        if (d.tps >= 0) l.add(W + "TPS " + tpsColor(d.tps, d.limits) + f("%.1f", d.tps) + (d.mspt >= 0 ? W + " MSPT " + msptColor(d.mspt, d.limits) + f("%.1f", d.mspt) + W + " ms" : ""));
         if (d.allocMBps >= 0 || d.cpuPct >= 0) {
             l.add((d.allocMBps >= 0 ? W + "Alloc " + N + f("%.0f", d.allocMBps) + W + " MB/s " : "")
-                    + (d.cpuPct >= 0 ? W + "CPU " + pctColor(d.cpuPct) + f("%.1f%%", d.cpuPct) : ""));
+                    + (d.cpuPct >= 0 ? W + "CPU " + cpuColor(d.cpuPct, d.limits) + f("%.1f%%", d.cpuPct) : ""));
         }
         l.add(W + "Fly " + N + f("%.1f", d.speedBps) + W + " b/s");
         String warn = (d.sndbufCapped ? "sndbuf " : "") + (d.rwndCapped == 1 ? "rwnd" : "");
-        if (!warn.isEmpty()) l.add(GOLD + "⚠ cap: " + warn.trim());
+        if (!warn.isEmpty()) l.add(RED + "⚠ cap: " + warn.trim());
         // 15 lines max: if a warning or "Watching" pushed it over, drop the least important lines
         String[] drop = {"Queued", "Hdr"};
         for (int i = 0; l.size() > 15 && i < drop.length; i++) {
@@ -165,9 +166,6 @@ public final class BarFormatter {
         return num + s.substring(0, sp) + unit + s.substring(sp);
     }
 
-    private static String jitterColor(long us) {
-        return us <= 20_000 ? GREEN : us <= 50_000 ? YELLOW : RED;
-    }
 
     private static String verdict(Data d, boolean withReasons) {
         if (d.open) return GREEN + "✔";
@@ -180,21 +178,9 @@ public final class BarFormatter {
         return String.format(Locale.ROOT, fmt, a);
     }
 
-    private static String ccColor(TcpInfo t) {
-        return CongestionControl.isBbr(t.congestion()) ? PURPLE : WHITE;
-    }
 
-    private static String queueColor(long us) {
-        return us >= 100_000 ? RED : us >= 30_000 ? YELLOW : GREEN;
-    }
 
-    private static String tpsColor(double tps) {
-        return tps >= 19.5 ? GREEN : tps >= 18 ? YELLOW : RED;
-    }
 
-    private static String msptColor(double mspt) {
-        return mspt <= 40 ? GREEN : mspt <= 50 ? YELLOW : RED;
-    }
 
     /** CWND bytes divided by smoothed RTT, in KiB/s. */
     public static long windowRateKBps(TcpInfo t) {
@@ -240,9 +226,6 @@ public final class BarFormatter {
         return String.format(Locale.ROOT, "%.1f", bytesPerSec / 1024.0);
     }
 
-    private static String rttColor(long us) {
-        return us < 30_000 ? GREEN : us < 80_000 ? YELLOW : RED;
-    }
 
     private static String join(java.util.List<String> parts) {
         StringBuilder b = new StringBuilder();
@@ -253,7 +236,33 @@ public final class BarFormatter {
         return b.toString();
     }
 
-    private static String pctColor(double p) {
-        return p < 50 ? GREEN : p < 80 ? YELLOW : RED;
+    // ---- Colours: green = good, orange = OK but could be better, red = bad.
+    // Red is exactly the limit that fails the verdict check (✘), from the same config.yml values.
+
+    /** Higher is worse: red above the limit, orange above warnFraction of it. */
+    private static String worseUp(double v, double limit, double warnFraction) {
+        return v > limit ? RED : v > limit * warnFraction ? GOLD : GREEN;
+    }
+
+    static String rttColor(long us, Verdict.Limits l) { return worseUp(us / 1000.0, l.maxRttMs, 0.5); }
+    static String jitterColor(long us, Verdict.Limits l) { return worseUp(us / 1000.0, l.maxJitterMs, 0.5); }
+    static String queueColor(long us, Verdict.Limits l) { return worseUp(us / 1000.0, l.maxQueueMs, 0.5); }
+    static String unsentColor(long bytes, Verdict.Limits l) { return worseUp(bytes / 1024.0, l.maxUnsentKb, 0.25); }
+    static String msptColor(double mspt, Verdict.Limits l) { return worseUp(mspt, l.maxMspt, 0.8); }
+    static String cpuColor(double pct, Verdict.Limits l) { return worseUp(pct, l.maxCpu, 2.0 / 3.0); }
+
+    static String retxColor(double perSec, Verdict.Limits l) {
+        return perSec > l.maxRetxPerSec ? RED : perSec > 0 ? GOLD : GREEN;
+    }
+
+    /** Lower is worse: red under the minimum, orange under 19.5 (a full 20 is the goal). */
+    static String tpsColor(double tps, Verdict.Limits l) {
+        return tps < l.minTps ? RED : tps < 19.5 ? GOLD : GREEN;
+    }
+
+    /** BBR green; anything else red when the config requires BBR, orange when it doesn't. */
+    static String ccColor(TcpInfo t, Verdict.Limits l) {
+        if (CongestionControl.isBbr(t.congestion())) return GREEN;
+        return l.requireBbr ? RED : GOLD;
     }
 }

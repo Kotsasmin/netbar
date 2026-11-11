@@ -33,6 +33,7 @@ final class Help {
         s.sendMessage("§b/netbar trace [player] §7- per-hop path to a player (UDP, no root needed)");
         s.sendMessage("§b/netbar status §7- what works on this server, and every health check");
         s.sendMessage("§b/netbar reload §7- reload config.yml limits");
+        s.sendMessage("§6Colours: §agreen §7= good, §6orange §7= OK but could be better, §cred §7= bad (that's what turns it into ✘). §bAqua §7= just info.");
         s.sendMessage("§6Fields:");
         for (String[] f : FIELDS) s.sendMessage("§b" + f[0] + " §7- " + f[1]);
         s.sendMessage("§8Behind a proxy the bar shows the proxy ↔ this server link. Fields this server can't provide are left off.");

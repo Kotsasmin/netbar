@@ -188,6 +188,48 @@ class ReaderTest {
                 Verdict.failed(Verdict.evaluate(d, new Verdict.Limits())));
     }
 
+    /** A value is red exactly when its verdict check fails, orange in between, green when good. */
+    @Test
+    void redMeansTheCheckFails() {
+        Verdict.Limits l = new Verdict.Limits();
+        assertEquals("§a", BarFormatter.rttColor(70_000, l));
+        assertEquals("§6", BarFormatter.rttColor(120_000, l));
+        assertEquals("§c", BarFormatter.rttColor(151_000, l));
+        assertEquals("§6", BarFormatter.retxColor(3, l));
+        assertEquals("§c", BarFormatter.retxColor(6, l));
+        assertEquals("§6", BarFormatter.tpsColor(19, l));
+        assertEquals("§c", BarFormatter.tpsColor(17.9, l));
+        assertEquals("§6", BarFormatter.msptColor(45, l));
+        assertEquals("§c", BarFormatter.msptColor(51, l));
+
+        // sweep many connections: every red value lines up with a failing check
+        java.util.Random r = new java.util.Random(1);
+        for (int i = 0; i < 2000; i++) {
+            long rtt = r.nextInt(300_000), var = r.nextInt(100_000), min = Math.max(0, rtt - r.nextInt(200_000));
+            String cc = r.nextBoolean() ? "bbr" : "cubic";
+            TcpInfo t = new TcpInfo(0, 1, rtt, var, min, 1448, 1448, 1448, 0, 0, 0, 10, 1500, 0,
+                    r.nextInt(400_000), 0, 0, 0, 0, 0, 0, 1 << 20, 1 << 20, cc, TcpInfo.Source.KERNEL_FULL);
+            BarFormatter.Data d = new BarFormatter.Data();
+            d.t = t; d.rwndCapped = 0;
+            d.retxPerSec = r.nextInt(10); d.tps = 15 + r.nextDouble() * 5; d.mspt = r.nextDouble() * 70; d.cpuPct = r.nextDouble() * 100;
+            java.util.List<String> failed = Verdict.failed(Verdict.evaluate(d, l));
+            assertEquals(failed.contains("RTT"), BarFormatter.rttColor(rtt, l).equals("§c"));
+            assertEquals(failed.contains("jitter"), BarFormatter.jitterColor(var, l).equals("§c"));
+            assertEquals(failed.contains("queue"), BarFormatter.queueColor(t.queueDelayUs(), l).equals("§c"));
+            assertEquals(failed.contains("loss"), BarFormatter.retxColor(d.retxPerSec, l).equals("§c"));
+            assertEquals(failed.contains("unsent"), BarFormatter.unsentColor(t.notsentBytes(), l).equals("§c"));
+            assertEquals(failed.contains("TPS"), BarFormatter.tpsColor(d.tps, l).equals("§c"));
+            assertEquals(failed.contains("MSPT"), BarFormatter.msptColor(d.mspt, l).equals("§c"));
+            assertEquals(failed.contains("CPU"), BarFormatter.cpuColor(d.cpuPct, l).equals("§c"));
+            assertEquals(failed.contains("CC"), BarFormatter.ccColor(t, l).equals("§c"));
+            // and it shows up that way in every mode
+            String want = failed.contains("CC") ? "§ccubic" : "§abbr";
+            assertTrue(BarFormatter.format(BarFormatter.Mode.CLASSIC, d).contains(want));
+            assertTrue(BarFormatter.format(BarFormatter.Mode.SHORT, d).contains(want));
+            assertTrue(String.join("", BarFormatter.sidebarLines(d)).contains(want));
+        }
+    }
+
     @Test
     void rollingRate() {
         RollingRate r = new RollingRate();

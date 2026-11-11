@@ -106,6 +106,7 @@ public final class NetBarPlugin extends JavaPlugin implements TabExecutor, Liste
                 mspt = serverStats.mspt();
             }
             BarFormatter.Data d = new BarFormatter.Data();
+            d.limits = limits;
             d.t = ts.info;
             d.sndbufCapped = ts.sndbufCapped();
             d.rwndCapped = ts.rwndCapped();
