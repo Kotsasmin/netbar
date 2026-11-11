@@ -81,7 +81,7 @@ public final class BarFormatter {
 
         // RTT (+ queue delay in short mode, where there's no sidebar)
         b.append(LABEL).append("RTT ").append(rttColor(t.rttUs(), d.limits)).append(ms(t.rttUs()));
-        if (!shortMode) b.append(LABEL).append('±').append(ms(t.rttVarUs()));
+        if (!shortMode) b.append(LABEL).append('±').append(jitterColor(t.rttVarUs(), d.limits)).append(ms(t.rttVarUs()));
         b.append(LABEL).append("ms");
         if (shortMode && t.queueDelayUs() >= 0) b.append(' ').append(queueColor(t.queueDelayUs(), d.limits)).append('+').append(ms(t.queueDelayUs())).append(LABEL).append("ms q");
 

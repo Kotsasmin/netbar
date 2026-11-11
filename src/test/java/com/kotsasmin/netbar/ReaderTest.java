@@ -269,6 +269,15 @@ class ReaderTest {
             assertEquals(failed.contains("CC"), BarFormatter.ccColor(t, l).equals("§c"));
             // and it shows up that way in every mode
             String want = cc.equals("cubic") ? "§ecubic" : "§abbr";
+            // the action bar grades the same values as the sidebar
+            String bar = BarFormatter.format(BarFormatter.Mode.CLASSIC, d);
+            assertTrue(bar.contains("RTT " + BarFormatter.rttColor(rtt, l)), bar);
+            assertTrue(bar.contains("±" + BarFormatter.jitterColor(var, l)), bar);
+            assertTrue(bar.contains("CPU " + BarFormatter.cpuColor(d.cpuPct, l)), bar);
+            assertTrue(bar.contains("MSPT " + BarFormatter.msptColor(d.mspt, l)), bar);
+            String sh = BarFormatter.format(BarFormatter.Mode.SHORT, d);
+            assertTrue(sh.contains("retx " + BarFormatter.retxColor(d.retxPerSec, l)), sh);
+            assertTrue(sh.contains("TPS " + BarFormatter.tpsColor(d.tps, l)), sh);
             assertTrue(BarFormatter.format(BarFormatter.Mode.CLASSIC, d).contains(want));
             assertTrue(BarFormatter.format(BarFormatter.Mode.SHORT, d).contains(want));
             assertTrue(String.join("", BarFormatter.sidebarLines(d)).contains(want));
