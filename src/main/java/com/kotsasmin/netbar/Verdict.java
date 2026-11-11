@@ -25,6 +25,7 @@ final class Verdict {
         /** Non-BBR congestion control (cubic, reno, ...): false = yellow "could be better", true = red problem. */
         boolean nonBbrFails = false;
         double minTps = 18, maxMspt = 50, maxCpu = 90;
+        double maxSysCpu = 90, maxSysRam = 90, maxHeapAfterGc = 85, maxAllocMBps = 3000, maxPacketsPerSec = 4000;
 
         static Limits from(ConfigurationSection c) {
             Limits l = new Limits();
@@ -39,6 +40,11 @@ final class Verdict {
             l.minTps = c.getDouble("min-tps", l.minTps);
             l.maxMspt = c.getDouble("max-mspt", l.maxMspt);
             l.maxCpu = c.getDouble("max-cpu-percent", l.maxCpu);
+            l.maxSysCpu = c.getDouble("max-system-cpu-percent", l.maxSysCpu);
+            l.maxSysRam = c.getDouble("max-system-ram-percent", l.maxSysRam);
+            l.maxHeapAfterGc = c.getDouble("max-heap-after-gc-percent", l.maxHeapAfterGc);
+            l.maxAllocMBps = c.getDouble("max-alloc-mb-per-second", l.maxAllocMBps);
+            l.maxPacketsPerSec = c.getDouble("max-packets-per-second", l.maxPacketsPerSec);
             return l;
         }
     }
@@ -97,6 +103,17 @@ final class Verdict {
                 : new Check("MSPT", fromColor(BarFormatter.msptColor(d.mspt, l)), f("%.1f ms, max %.0f ms", d.mspt, l.maxMspt)));
         c.add(d.cpuPct < 0 ? skip("CPU", "no CPU source on this JVM")
                 : new Check("CPU", fromColor(BarFormatter.cpuColor(d.cpuPct, l)), f("%.1f%%, max %.0f%%", d.cpuPct, l.maxCpu)));
+        c.add(d.sysCpuPct < 0 ? skip("sysCPU", "no /proc/stat")
+                : new Check("sysCPU", fromColor(BarFormatter.sysCpuColor(d.sysCpuPct, l)), f("machine %.0f%%, max %.0f%%", d.sysCpuPct, l.maxSysCpu)));
+        c.add(d.sysRamPct() < 0 ? skip("RAM", "no /proc/meminfo")
+                : new Check("RAM", fromColor(BarFormatter.ramColor(d.sysRamPct(), l)), f("machine %.0f%% used, max %.0f%%", d.sysRamPct(), l.maxSysRam)));
+        c.add(d.heapAfterGcPct < 0 ? skip("heap", "waiting for the first GC")
+                : new Check("heap", fromColor(BarFormatter.heapColor(d.heapAfterGcPct, l)), f("%.0f%% left after last GC, max %.0f%%", d.heapAfterGcPct, l.maxHeapAfterGc)));
+        c.add(d.allocMBps < 0 ? skip("alloc", "allocation rate not available")
+                : new Check("alloc", fromColor(BarFormatter.allocColor(d.allocMBps, l)), f("%.0f MB/s, max %.0f MB/s", d.allocMBps, l.maxAllocMBps)));
+        double pkt = Math.max(d.pktInPerSec, d.pktOutPerSec);
+        c.add(d.pktInPerSec < 0 || d.pktOutPerSec < 0 ? skip("packets", "no packet counter")
+                : new Check("packets", fromColor(BarFormatter.packetsColor(pkt, l)), f("%.0f/s busiest direction, max %.0f/s", pkt, l.maxPacketsPerSec)));
         return c;
     }
 

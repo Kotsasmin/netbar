@@ -47,7 +47,27 @@ the full mode sidebar also has: queue delay (bufferbloat), header overhead %, pa
 
 in full mode the sidebar title says that and the lines under it list whats wrong, red ones first then yellow (wraps if its long). short mode puts them in brackets. it checks:
 
-TCP state (not recovering from loss), RTT ≤ 150ms, jitter ≤ 50ms, queue delay ≤ 100ms, retransmits ≤ 5/s, congestion control is bbr, no buffer caps, unsent ≤ 256KB, TPS ≥ 18, MSPT ≤ 50, CPU ≤ 90%
+| value | green | yellow | red |
+|---|---|---|---|
+| RTT | ≤ 75 ms | ≤ 150 ms | > 150 ms |
+| jitter | ≤ 25 ms | ≤ 50 ms | > 50 ms |
+| queue delay | ≤ 50 ms | ≤ 100 ms | > 100 ms |
+| retransmits | 0/s | 1-5/s | > 5/s |
+| lost | 0 | > 0 | |
+| unsent | ≤ 64 KB | ≤ 256 KB | > 256 KB |
+| CC | bbr | cubic etc | (red if `non-bbr: fail`) |
+| TCP state | Open | Disorder, CWR | Recovery, Loss |
+| TPS | ≥ 19.5 | ≥ 18 | < 18 |
+| MSPT | ≤ 40 ms | ≤ 50 ms | > 50 ms |
+| server CPU | ≤ 60% | ≤ 90% | > 90% |
+| machine CPU | ≤ 70% | ≤ 90% | > 90% |
+| machine RAM | ≤ 80% | ≤ 90% | > 90% |
+| heap after GC | ≤ 70% | ≤ 85% | > 85% |
+| alloc | ≤ 1000 MB/s | ≤ 3000 MB/s | > 3000 MB/s |
+| packets | ≤ 1500/s | ≤ 4000/s | > 4000/s |
+| sndbuf / rwnd cap | | | when its full |
+
+heap is checked right after a GC, not before. before a GC its always almost full so that would just flash red all the time
 
 all limits are in `config.yml`. if your server cant measure something that check is skipped not failed
 

@@ -44,6 +44,11 @@ public final class BarFormatter {
         public double gcAgoSec = -1;             // seconds since the last GC, -1 = none seen yet
         public double sysCpuPct = -1;            // whole machine
         public long sysMemUsed = -1, sysMemTotal = -1;
+        public double heapAfterGcPct = -1;       // heap left after the last GC, % of max
+
+        double sysRamPct() {
+            return sysMemTotal <= 0 || sysMemUsed < 0 ? -1 : sysMemUsed * 100.0 / sysMemTotal;
+        }
         public String watching; // name of the player being watched, or null for yourself
         public Verdict.Limits limits = new Verdict.Limits(); // drives the colours, same as the verdict
         public boolean open = true;                       // health verdict: false = red ✘
@@ -102,7 +107,7 @@ public final class BarFormatter {
 
         if (!shortMode) {
             b.append(SEP).append(LABEL).append('~').append(windowRateKBps(t)).append(" KB/s");
-            if (d.allocMBps >= 0) b.append(SEP).append(LABEL).append("Alloc ").append(AQUA).append(f("%.1f MB/s", d.allocMBps));
+            if (d.allocMBps >= 0) b.append(SEP).append(LABEL).append("Alloc ").append(allocColor(d.allocMBps, d.limits)).append(f("%.1f MB/s", d.allocMBps));
             if (d.cpuPct >= 0) b.append(SEP).append(LABEL).append("CPU ").append(cpuColor(d.cpuPct, d.limits)).append(f("%.1f%%", d.cpuPct));
             if (d.mspt >= 0) b.append(SEP).append(LABEL).append("MSPT ").append(msptColor(d.mspt, d.limits)).append(f("%.1f", d.mspt)).append(LABEL).append("ms");
         } else {
@@ -141,18 +146,23 @@ public final class BarFormatter {
             l.add((d.retxPerSec >= 0 ? W + "Retx " + retxColor(d.retxPerSec, d.limits) + f("%.0f", d.retxPerSec) + W + "/s lost " + (t.lost() > 0 ? YELLOW : GREEN) + t.lost() + " " : "")
                     + (t.notsentBytes() >= 0 ? W + "unsent " + sizeColored(unsentColor(t.notsentBytes(), d.limits), W, t.notsentBytes()) : ""));
         }
-        if (d.pktInPerSec >= 0 && d.pktOutPerSec >= 0) l.add(W + "Packets ↑" + N + Math.round(d.pktOutPerSec) + W + " ↓" + N + Math.round(d.pktInPerSec) + W + "/s");
+        if (d.pktInPerSec >= 0 && d.pktOutPerSec >= 0) {
+            l.add(W + "Packets ↑" + packetsColor(d.pktOutPerSec, d.limits) + Math.round(d.pktOutPerSec)
+                    + W + " ↓" + packetsColor(d.pktInPerSec, d.limits) + Math.round(d.pktInPerSec) + W + "/s");
+        }
         if (d.tps >= 0) l.add(W + "TPS " + tpsColor(d.tps, d.limits) + f("%.1f", d.tps) + (d.mspt >= 0 ? W + " MSPT " + msptColor(d.mspt, d.limits) + f("%.1f", d.mspt) + W + " ms" : ""));
         if (d.allocMBps >= 0 || d.cpuPct >= 0) {
-            l.add((d.allocMBps >= 0 ? W + "Alloc " + N + f("%.0f", d.allocMBps) + W + " MB/s " : "")
+            l.add((d.allocMBps >= 0 ? W + "Alloc " + allocColor(d.allocMBps, d.limits) + f("%.0f", d.allocMBps) + W + " MB/s " : "")
                     + (d.cpuPct >= 0 ? W + "CPU " + cpuColor(d.cpuPct, d.limits) + f("%.1f%%", d.cpuPct) : ""));
         }
         if (d.sysCpuPct >= 0 || d.sysMemTotal > 0) {
-            l.add(W + "Sys " + (d.sysCpuPct >= 0 ? W + "CPU " + N + f("%.0f%%", d.sysCpuPct) + " " : "")
-                    + (d.sysMemTotal > 0 && d.sysMemUsed >= 0 ? W + "RAM " + N + f("%.1f", d.sysMemUsed / GIB) + W + "/" + N + f("%.1f", d.sysMemTotal / GIB) + W + " GB" : ""));
+            String ram = ramColor(d.sysRamPct(), d.limits);
+            l.add(W + "Sys " + (d.sysCpuPct >= 0 ? W + "CPU " + sysCpuColor(d.sysCpuPct, d.limits) + f("%.0f%%", d.sysCpuPct) + " " : "")
+                    + (d.sysMemTotal > 0 && d.sysMemUsed >= 0 ? W + "RAM " + ram + f("%.1f", d.sysMemUsed / GIB) + W + "/" + N + f("%.1f", d.sysMemTotal / GIB) + W + " GB" : ""));
         }
         if (d.heapUsed >= 0 && d.heapMax > 0) {
-            l.add(W + "Heap " + N + (d.heapUsed >> 20) + W + "/" + N + (d.heapMax >> 20) + W + " MB GC "
+            String heap = d.heapAfterGcPct < 0 ? N : heapColor(d.heapAfterGcPct, d.limits);
+            l.add(W + "Heap " + heap + (d.heapUsed >> 20) + W + "/" + N + (d.heapMax >> 20) + W + " MB GC "
                     + (d.gcAgoSec < 0 ? N + "-" : N + f("%.0f", d.gcAgoSec) + W + "s ago"));
         }
         l.add(W + "Fly " + N + f("%.1f", d.speedBps) + W + " b/s");
@@ -316,6 +326,17 @@ public final class BarFormatter {
     static String retxColor(double perSec, Verdict.Limits l) {
         return perSec > l.maxRetxPerSec ? RED : perSec > 0 ? YELLOW : GREEN;
     }
+
+    /** Whole machine: yellow above ~70%, red past the limit. */
+    static String sysCpuColor(double pct, Verdict.Limits l) { return worseUp(pct, l.maxSysCpu, 0.78); }
+    /** Machine RAM used (cache counts as free): yellow above ~80%, red past the limit. */
+    static String ramColor(double pct, Verdict.Limits l) { return worseUp(pct, l.maxSysRam, 0.89); }
+    /** Heap left after the last GC (live data): yellow above ~70%, red past the limit. */
+    static String heapColor(double pct, Verdict.Limits l) { return worseUp(pct, l.maxHeapAfterGc, 0.82); }
+    /** Allocation rate: yellow above a third of the limit (~1000 MB/s), red past it. */
+    static String allocColor(double mbps, Verdict.Limits l) { return worseUp(mbps, l.maxAllocMBps, 1.0 / 3.0); }
+    /** Minecraft packets per second: yellow above ~1500/s, red past the limit. */
+    static String packetsColor(double perSec, Verdict.Limits l) { return worseUp(perSec, l.maxPacketsPerSec, 0.375); }
 
     /** Lower is worse: red under the minimum, orange under 19.5 (a full 20 is the goal). */
     static String tpsColor(double tps, Verdict.Limits l) {

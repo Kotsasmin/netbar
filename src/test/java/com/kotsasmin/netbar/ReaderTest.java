@@ -141,7 +141,7 @@ class ReaderTest {
         assertEquals(java.util.Arrays.asList("loss", "CC"), d.warned); // 3 retx/s and cubic: could be better
         // TPS, MSPT, CPU, queue, unsent and rwnd can't be measured here: skipped, not failed
         long skipped = checks.stream().filter(c -> c.level == Verdict.Level.SKIP).count();
-        assertEquals(6, skipped);
+        assertEquals(11, skipped); // + sysCPU, RAM, heap, alloc, packets: not set in this test
         assertTrue(side.contains("Retx 3/s lost 2"));
         assertFalse(side.contains("unsent"));
         assertEquals("✘ Something is very wrong", plain(BarFormatter.sidebarTitle(d)));
@@ -287,6 +287,32 @@ class ReaderTest {
         Thread.sleep(100);
         p.sample();
         assertTrue(p.secondsSinceGc() >= 0 && p.secondsSinceGc() < 5, "GC seen: " + p.secondsSinceGc());
+    }
+
+    /** The newer graded values follow the same rule: red exactly when their check fails. */
+    @Test
+    void serverAndMachineValuesAreGraded() {
+        Verdict.Limits l = new Verdict.Limits();
+        TcpInfo t = new TcpInfo(0, 1, 30_000, 2_000, 28_000, 1448, 1448, 1448, 0, 0, 0, 10, 1500, 0,
+                0, 0, 0, 0, 0, 0, 0, 1 << 20, 1 << 20, "bbr", TcpInfo.Source.KERNEL_FULL);
+        BarFormatter.Data d = new BarFormatter.Data();
+        d.t = t; d.retxPerSec = 0; d.rwndCapped = 0; d.tps = 20; d.mspt = 5; d.cpuPct = 10;
+        d.sysCpuPct = 20; d.sysMemUsed = 4L << 30; d.sysMemTotal = 16L << 30; d.heapAfterGcPct = 40;
+        d.allocMBps = 300; d.pktInPerSec = 20; d.pktOutPerSec = 600;
+        java.util.List<Verdict.Check> c = Verdict.evaluate(d, l);
+        assertTrue(Verdict.failed(c).isEmpty() && Verdict.warned(c).isEmpty(), Verdict.warned(c).toString());
+
+        d.sysCpuPct = 80; d.sysMemUsed = 14L << 30; d.heapAfterGcPct = 78; d.allocMBps = 1500; d.pktOutPerSec = 2000;
+        assertEquals(java.util.Arrays.asList("sysCPU", "RAM", "heap", "alloc", "packets"), Verdict.warned(Verdict.evaluate(d, l)));
+
+        d.sysCpuPct = 95; d.sysMemUsed = 15L << 30; d.heapAfterGcPct = 90; d.allocMBps = 3500; d.pktOutPerSec = 5000;
+        assertEquals(java.util.Arrays.asList("sysCPU", "RAM", "heap", "alloc", "packets"), Verdict.failed(Verdict.evaluate(d, l)));
+        assertEquals("§c", BarFormatter.ramColor(d.sysRamPct(), l));
+        assertEquals("§c", BarFormatter.heapColor(90, l));
+        String side = String.join("", BarFormatter.sidebarLines(d));
+        assertTrue(side.contains("CPU §c95%"), side);
+        assertTrue(side.contains("Alloc §c3500"), side);
+        assertTrue(side.contains("↑§c5000"), side);
     }
 
     /** Machine CPU and RAM read from /proc, like top and free. */

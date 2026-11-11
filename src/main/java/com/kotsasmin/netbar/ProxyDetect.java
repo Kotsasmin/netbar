@@ -19,9 +19,9 @@ import java.net.InetSocketAddress;
  */
 final class ProxyDetect {
     /** Fields that describe the proxy link when there's a proxy. */
-    static final String LINK_FIELDS = "RTT, jitter, queue, MSS, header overhead, CC/pace, CWND, ~KB/s, buffers, real ↑↓, retransmits/lost, unsent, sndbuf/rwnd cap and /netbar trace";
+    static final String LINK_FIELDS = "RTT, queue, MSS, Hdr, CC, CWND, Buf, Real, Retx, unsent, the caps and trace";
     /** Fields that stay exact either way. */
-    static final String SERVER_FIELDS = "TPS, MSPT, CPU, Alloc, heap/GC, Sys CPU/RAM, packets/s and fly";
+    static final String SERVER_FIELDS = "TPS, MSPT, CPU, Alloc, Heap, Sys, Packets and Fly";
 
     private ProxyDetect() {}
 
@@ -57,14 +57,14 @@ final class ProxyDetect {
         String type = fromConfig();
         boolean viaProxy = viewer != null && playerViaProxy(viewer);
         if (type == null && !viaProxy) {
-            return new String[]{"§8No proxy detected: every field is your own connection to this server."};
+            return new String[]{"§8no proxy here, everything is your own connection"};
         }
         String who = type != null ? type : "a proxy";
-        String how = type != null && viaProxy ? "config + your socket" : type != null ? "server config" : "your socket goes to a different address than yours";
+        String how = type != null && viaProxy ? "config + your socket" : type != null ? "from the config" : "your socket goes somewhere else";
         return new String[]{
-                "§6Proxy detected: §e" + who + " §8(" + how + ")",
-                "§7These show the §fproxy ↔ this server §7link, not the player's internet: §b" + LINK_FIELDS + "§7.",
-                "§7These are this server and exact either way: §b" + SERVER_FIELDS + "§7.",
+                "§6behind " + who + " §8(" + how + ")",
+                "§7so these are the proxy <-> server link, not the players internet: §f" + LINK_FIELDS,
+                "§7these are still exact: §f" + SERVER_FIELDS,
         };
     }
 

@@ -29,4 +29,19 @@ verdict:
 
   min-tps: 18
   max-mspt: 50
+  # Server process CPU (all cores).
   max-cpu-percent: 90
+
+  # Whole machine, from /proc. RAM counts page cache as free, like `free` does.
+  max-system-cpu-percent: 90
+  max-system-ram-percent: 90
+
+  # Heap left right after the last garbage collection (the live data, as % of -Xmx).
+  # Before a GC the heap is normally nearly full, so that's not what gets checked.
+  max-heap-after-gc-percent: 85
+
+  # JVM allocation rate. Turns yellow at a third of this.
+  max-alloc-mb-per-second: 3000
+
+  # Minecraft packets per second, busiest direction.
+  max-packets-per-second: 4000

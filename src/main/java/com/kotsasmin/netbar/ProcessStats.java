@@ -37,6 +37,8 @@ final class ProcessStats {
     private final MemoryMXBean memory = ManagementFactory.getMemoryMXBean();
     private long heapUsed = -1, heapMax = -1;
     private long lastGcCount = -1, lastGcNanos = Long.MIN_VALUE;
+    /** Heap in use right after the last GC: the live data, i.e. the real memory pressure. */
+    private long heapAfterGc = -1;
 
     ProcessStats() {
         try {
@@ -106,7 +108,10 @@ final class ProcessStats {
             long c = gc.getCollectionCount();
             if (c > 0) count += c;
         }
-        if (lastGcCount >= 0 && count > lastGcCount) lastGcNanos = System.nanoTime();
+        if (lastGcCount >= 0 && count > lastGcCount) {
+            lastGcNanos = System.nanoTime();
+            heapAfterGc = heapUsed; // sampled the same tick the collection count went up
+        }
         lastGcCount = count;
     }
 
@@ -114,6 +119,11 @@ final class ProcessStats {
     long heapUsed() { return heapUsed; }
     /** Max heap (-Xmx), or committed heap if there's no max. */
     long heapMax() { return heapMax; }
+    /** Heap left after the last GC, as % of max, or -1 until a GC has been seen. */
+    double heapAfterGcPct() {
+        return heapAfterGc < 0 || heapMax <= 0 ? -1 : heapAfterGc * 100.0 / heapMax;
+    }
+
     /** Seconds since the last garbage collection NetBar saw, or -1 if none yet. */
     double secondsSinceGc() {
         return lastGcNanos == Long.MIN_VALUE ? -1 : (System.nanoTime() - lastGcNanos) / 1e9;

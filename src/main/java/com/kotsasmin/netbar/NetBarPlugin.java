@@ -136,6 +136,7 @@ public final class NetBarPlugin extends JavaPlugin implements TabExecutor, Liste
             d.heapUsed = processStats.heapUsed();
             d.heapMax = processStats.heapMax();
             d.gcAgoSec = processStats.secondsSinceGc();
+            d.heapAfterGcPct = processStats.heapAfterGcPct();
             d.sysCpuPct = systemStats.cpuPct();
             d.sysMemUsed = systemStats.memUsed();
             d.sysMemTotal = systemStats.memTotal();
