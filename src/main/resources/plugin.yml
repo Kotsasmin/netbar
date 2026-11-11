@@ -1,14 +1,15 @@
 name: NetBar
 version: '${version}'
 main: com.kotsasmin.netbar.NetBarPlugin
-api-version: '1.21'
-description: Live TCP connection stats in the action bar for admins.
+# 1.13 keeps modern servers out of legacy mode; 1.8 - 1.12 ignore this key.
+api-version: '1.13'
+description: Live kernel TCP stats in the action bar for admins.
 commands:
   netbar:
-    description: Toggle the connection-stats action bar, or explain its fields.
-    usage: /netbar <toggle|help|status>
+    description: Connection-stats action bar.
+    usage: /netbar <toggle|mode|watch|trace|status|reload|help>
     permission: netbar.use
 permissions:
   netbar.use:
-    description: Use /netbar and see the connection-stats action bar.
+    description: Use /netbar and see the action bar.
     default: op

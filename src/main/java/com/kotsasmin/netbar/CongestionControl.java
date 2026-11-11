@@ -1,7 +1,9 @@
 package com.kotsasmin.netbar;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -28,21 +30,21 @@ final class CongestionControl {
     private static String resolve(String name) {
         if (name.equals("bbr2")) return "bbr v2";
         if (name.equals("bbr")) {
-            String v = read(Path.of("/sys/module/tcp_bbr/version"));
-            return "bbr v" + (v != null && !v.isBlank() ? v.trim() : "1");
+            String v = read(Paths.get("/sys/module/tcp_bbr/version"));
+            return "bbr v" + (v != null && !v.trim().isEmpty() ? v.trim() : "1");
         }
         return name;
     }
 
     /** System default, used only by the Netty fallback which cannot query the socket. */
     static String systemDefault() {
-        String v = read(Path.of("/proc/sys/net/ipv4/tcp_congestion_control"));
+        String v = read(Paths.get("/proc/sys/net/ipv4/tcp_congestion_control"));
         return v == null ? null : v.trim();
     }
 
     private static String read(Path p) {
         try {
-            return Files.readString(p);
+            return new String(Files.readAllBytes(p), StandardCharsets.UTF_8);
         } catch (Exception e) {
             return null;
         }

@@ -19,12 +19,17 @@ final class KernelTcpReader {
 
     // struct tcp_info offsets
     private static final int OFF_CA_STATE = 1;
-    private static final int OFF_SND_MSS = 16, OFF_RCV_MSS = 20, OFF_UNACKED = 24, OFF_LOST = 32;
+    private static final int OFF_SND_MSS = 16, OFF_RCV_MSS = 20, OFF_UNACKED = 24, OFF_LOST = 32, OFF_RETRANS = 36;
     private static final int OFF_PMTU = 60, OFF_RTT = 68, OFF_RTTVAR = 72, OFF_SND_CWND = 80, OFF_ADVMSS = 84;
     private static final int OFF_TOTAL_RETRANS = 100;
-    private static final int OFF_DELIVERY_RATE = 160; // u64, kernel 4.9+
-    private static final int OFF_RWND_LIMITED = 176;  // u64, kernel 4.10+
-    private static final int OFF_SNDBUF_LIMITED = 184;// u64, kernel 4.10+
+    private static final int OFF_PACING_RATE = 104;   // u64
+    private static final int OFF_BYTES_ACKED = 120;   // u64
+    private static final int OFF_BYTES_RECEIVED = 128;// u64
+    private static final int OFF_NOTSENT = 144;       // u32
+    private static final int OFF_MIN_RTT = 148;       // u32
+    private static final int OFF_DELIVERY_RATE = 160; // u64
+    private static final int OFF_RWND_LIMITED = 176;  // u64
+    private static final int OFF_SNDBUF_LIMITED = 184;// u64
     private static final int BUF = 512;
 
     interface LibC extends Library {
@@ -32,10 +37,13 @@ final class KernelTcpReader {
     }
 
     private final LibC libc;
-    private final ThreadLocal<Memory> mem = ThreadLocal.withInitial(() -> new Memory(BUF));
+    private final ThreadLocal<Memory> mem = new ThreadLocal<Memory>() {
+        @Override protected Memory initialValue() { return new Memory(BUF); }
+    };
 
     KernelTcpReader() {
-        this.libc = Native.load("c", LibC.class);
+        // loadLibrary works on both JNA 4 (some older servers ship it) and JNA 5.
+        this.libc = (LibC) Native.loadLibrary("c", LibC.class);
     }
 
     TcpInfo read(int fd) {
@@ -49,11 +57,16 @@ final class KernelTcpReader {
         return new TcpInfo(
                 m.getByte(OFF_CA_STATE) & 0xff,
                 u32(m, OFF_RTT), u32(m, OFF_RTTVAR),
+                n >= OFF_MIN_RTT + 4 ? u32(m, OFF_MIN_RTT) : -1,
                 u32(m, OFF_SND_MSS), u32(m, OFF_RCV_MSS), u32(m, OFF_ADVMSS),
-                u32(m, OFF_UNACKED), u32(m, OFF_LOST),
+                u32(m, OFF_UNACKED), u32(m, OFF_LOST), u32(m, OFF_RETRANS),
                 u32(m, OFF_SND_CWND), u32(m, OFF_PMTU),
                 u32(m, OFF_TOTAL_RETRANS),
+                n >= OFF_NOTSENT + 4 ? u32(m, OFF_NOTSENT) : -1,
+                n >= OFF_BYTES_ACKED + 8 ? m.getLong(OFF_BYTES_ACKED) : -1,
+                n >= OFF_BYTES_RECEIVED + 8 ? m.getLong(OFF_BYTES_RECEIVED) : -1,
                 n >= OFF_DELIVERY_RATE + 8 ? m.getLong(OFF_DELIVERY_RATE) : -1,
+                n >= OFF_PACING_RATE + 8 ? m.getLong(OFF_PACING_RATE) : -1,
                 n >= OFF_SNDBUF_LIMITED + 8 ? m.getLong(OFF_SNDBUF_LIMITED) : -1,
                 n >= OFF_RWND_LIMITED + 8 ? m.getLong(OFF_RWND_LIMITED) : -1,
                 sockInt(fd, SO_SNDBUF), sockInt(fd, SO_RCVBUF),

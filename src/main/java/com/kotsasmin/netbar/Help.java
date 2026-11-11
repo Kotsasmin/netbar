@@ -1,32 +1,40 @@
 package com.kotsasmin.netbar;
 
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.command.CommandSender;
 
-/** /netbar help: what every field on the bar means. */
+/** /netbar help: commands and what every field on the bar means. */
 final class Help {
-    private static final String[][] LINES = {
-            {"RTT a±b ms", "Kernel's smoothed round-trip time to the other end of this connection, ± its variation. Green <30 ms, yellow <80 ms, red above."},
-            {"MSS jumbo/normal (S/R adv:A)", "Largest TCP payload per packet. S = what we send, R = kernel's estimate of what the other side sends, adv = what we announced. jumbo = above 1460, i.e. a 9000-MTU (or loopback) path; normal = standard 1500-MTU internet."},
-            {"CC", "Congestion-control algorithm this socket uses: bbr v1 (mainline), bbr v3 (Google module), bbr v2 (alpha), cubic, reno..."},
-            {"CWND", "Congestion window: how much data may be in flight before waiting for ACKs (segments × MSS)."},
-            {"Buf S: R:", "Socket send / receive buffer sizes as the kernel reports them (Linux reports double what was requested)."},
-            {"Open", "Congestion state: Open (healthy), Disorder (reordering/dup ACKs), CWR (slowed after ECN), Recovery (fast retransmit), Loss (timeout)."},
-            {"~KB/s", "CWND ÷ RTT: the most the current window allows per second. A ceiling, not measured traffic."},
-            {"Alloc", "How fast the server's JVM allocates memory (MB/s, rolling 1 s, updated every tick). High values mean more garbage collection."},
-            {"CPU", "Server process CPU time as a share of all cores (rolling 1 s, updated every tick)."},
-            {"⚠ sndbuf cap", "The kernel held back sending because the send buffer was full (checked every tick, kept up for 1 s). Raise SO_SNDBUF / net.core.wmem_max."},
-            {"fly:N", "Your 3D movement speed in blocks/s, measured every tick (walking ≈ 4.3, sprinting ≈ 5.6, creative flying ≈ 10.9)."},
+    private static final String[][] FIELDS = {
+            {"RTT a±b ms", "kernel's smoothed round trip to the other end, ± variation. Includes delayed ACKs, so it can sit above a plain ping."},
+            {"+x ms q", "queue delay (bufferbloat): RTT minus the lowest RTT seen. Time spent waiting in buffers along the path."},
+            {"MSS jumbo/normal (S/R adv:A)", "biggest TCP payload per packet: we send / they send / we announced. jumbo = above 1460 (9000-MTU or loopback)."},
+            {"hdr x%", "share of each full packet that's headers: IP+TCP (path MTU − MSS) plus 38 B of Ethernet framing (none on loopback)."},
+            {"CC", "congestion control on this socket: bbr v1 (mainline), bbr v3 (Google module), cubic, reno... pace = kernel pacing rate."},
+            {"CWND", "congestion window: data allowed in flight before waiting for ACKs."},
+            {"Buf S: R:", "socket send/receive buffers as the kernel reports them (Linux shows double what was asked for)."},
+            {"✔ / ✘", "health verdict. ✔ = every check passes (TCP state, RTT, jitter, queue delay, retransmits, BBR, no buffer caps, unsent, TPS, MSPT, CPU). ✘ X = what failed. Limits in config.yml, details in /netbar status."},
+            {"~KB/s", "CWND ÷ RTT: the most the window allows. A ceiling, not real traffic."},
+            {"real ↑ ↓", "actual bytes/s acknowledged out and received in, over the last second."},
+            {"unsent", "bytes queued in the socket that TCP hasn't sent yet."},
+            {"retx /s, lost", "retransmitted segments per second, and segments the kernel currently counts as lost."},
+            {"pkt ↑ ↓", "Minecraft packets per second out and in on this connection."},
+            {"TPS / ms", "server ticks per second and milliseconds per tick (MSPT)."},
+            {"Alloc, CPU", "JVM allocation rate and server CPU share, rolling 1 s."},
+            {"⚠ sndbuf cap", "the kernel held back sending because the send buffer was full."},
+            {"⚠ rwnd cap", "the other side's receive window was the limit."},
+            {"fly:N", "movement speed in blocks/s (walk ≈ 4.3, sprint ≈ 5.6, creative fly ≈ 10.9)."},
     };
 
     static void send(CommandSender s) {
-        s.sendMessage(Component.text("NetBar: /netbar toggle · /netbar status · /netbar help", NamedTextColor.GOLD));
-        for (String[] l : LINES) {
-            s.sendMessage(Component.text(l[0], NamedTextColor.AQUA)
-                    .append(Component.text(" — " + l[1], NamedTextColor.GRAY)));
-        }
-        s.sendMessage(Component.text("Behind a proxy (Velocity/Bungee) the bar shows the proxy ↔ this server link, which is where jumbo frames show up.",
-                NamedTextColor.DARK_GRAY));
+        s.sendMessage("§6NetBar commands:");
+        s.sendMessage("§b/netbar toggle §7- bar on/off for you (off by default, saved)");
+        s.sendMessage("§b/netbar mode <classic|full|short> §7- classic = stream bar, full = + sidebar with every value, short = compact (saved)");
+        s.sendMessage("§b/netbar watch [player] §7- show someone else's connection; no name = back to yours");
+        s.sendMessage("§b/netbar trace [player] §7- per-hop path to a player (UDP, no root needed)");
+        s.sendMessage("§b/netbar status §7- what works on this server, and every health check");
+        s.sendMessage("§b/netbar reload §7- reload config.yml limits");
+        s.sendMessage("§6Fields:");
+        for (String[] f : FIELDS) s.sendMessage("§b" + f[0] + " §7- " + f[1]);
+        s.sendMessage("§8Behind a proxy the bar shows the proxy ↔ this server link. Fields this server can't provide are left off.");
     }
 }
