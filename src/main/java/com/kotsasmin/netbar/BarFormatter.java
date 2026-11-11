@@ -96,6 +96,7 @@ public final class BarFormatter {
             b.append(SEP).append(LABEL).append('~').append(windowRateKBps(t)).append(" KB/s");
             if (d.allocMBps >= 0) b.append(SEP).append(LABEL).append("Alloc ").append(AQUA).append(f("%.1f MB/s", d.allocMBps));
             if (d.cpuPct >= 0) b.append(SEP).append(LABEL).append("CPU ").append(pctColor(d.cpuPct)).append(f("%.1f%%", d.cpuPct));
+            if (d.mspt >= 0) b.append(SEP).append(LABEL).append("MSPT ").append(msptColor(d.mspt)).append(f("%.1f", d.mspt)).append(LABEL).append("ms");
         } else {
             if (d.retxPerSec >= 0) b.append(SEP).append(LABEL).append("retx ").append(d.retxPerSec > 0 ? RED : GREEN).append(f("%.0f", d.retxPerSec)).append(LABEL).append("/s");
             if (d.tps >= 0) b.append(SEP).append(LABEL).append("TPS ").append(tpsColor(d.tps)).append(f("%.1f", d.tps));
@@ -107,46 +108,65 @@ public final class BarFormatter {
     }
 
     /**
-     * FULL mode: everything in one sidebar, one value per line (max 15). Values this server can't
-     * provide are left out. Lines stay under 32 visible characters for the 1.8 - 1.12 limit.
+     * FULL mode: everything in one sidebar, one value per line (max 15). The title is the
+     * verdict (see {@link #sidebarTitle}). Labels and units are white, every number is coloured:
+     * green/yellow/red when it's graded, aqua otherwise. Values this server can't provide are
+     * left out. Lines stay under 32 visible characters for the 1.8 - 1.12 limit.
      */
     public static java.util.List<String> sidebarLines(Data d) {
         java.util.List<String> l = new java.util.ArrayList<String>();
         TcpInfo t = d.t;
-        final String LABEL = SIDE_LABEL; // bright white labels: readable over sky and snow
-        l.add(d.open ? GREEN + "✔ Everything is alright"
-                : RED + "✘ Problem: " + (d.failed.isEmpty() ? "recovering" : join(d.failed)));
-        l.add(LABEL + "RTT " + rttColor(t.rttUs()) + ms(t.rttUs()) + LABEL + " ±" + ms(t.rttVarUs()) + " ms");
-        if (t.queueDelayUs() >= 0) l.add(LABEL + "Queue " + queueColor(t.queueDelayUs()) + "+" + ms(t.queueDelayUs()) + LABEL + " ms");
+        final String W = SIDE_LABEL, N = AQUA;
+        if (d.watching != null) l.add(W + "Watching " + YELLOW + d.watching);
+        l.add(W + "RTT " + rttColor(t.rttUs()) + ms(t.rttUs()) + W + " ± " + jitterColor(t.rttVarUs()) + ms(t.rttVarUs()) + W + " ms");
+        if (t.queueDelayUs() >= 0) l.add(W + "Queue " + queueColor(t.queueDelayUs()) + "+" + ms(t.queueDelayUs()) + W + " ms");
         boolean jumbo = t.sndMss() > STANDARD_MAX_MSS;
-        l.add(LABEL + "MSS " + (jumbo ? GREEN + "jumbo " : AQUA + "normal ") + LABEL + t.sndMss() + "/" + t.rcvMss() + " a" + t.advMss());
-        l.add(LABEL + "Hdr " + WHITE + f("%.2f%%", headerOverheadPct(t, d.loopback, d.ipv6)) + LABEL + " " + headerBytes(t, d.ipv6) + "B MTU " + t.pmtu());
-        l.add(LABEL + "CC " + ccColor(t) + CongestionControl.label(t.congestion()) + (t.pacingRate() > 0 ? LABEL + " pace " + WHITE + rate(t.pacingRate()) : ""));
-        l.add(LABEL + "CWND " + GREEN + size(t.cwndBytes()) + LABEL + " ~" + windowRateKBps(t) + " KB/s");
-        l.add(LABEL + "Buf S:" + AQUA + size(t.sndBuf()) + LABEL + " R:" + AQUA + size(t.rcvBuf()));
-        if (d.txBps >= 0 && d.rxBps >= 0) l.add(LABEL + "Real " + WHITE + "↑" + kb(d.txBps) + " ↓" + kb(d.rxBps) + LABEL + " KB/s");
-        String loss = d.retxPerSec >= 0 ? LABEL + "Retx " + (d.retxPerSec > 0 ? RED : GREEN) + f("%.0f", d.retxPerSec) + LABEL + "/s lost " + (t.lost() > 0 ? RED : GREEN) + t.lost() : null;
-        if (loss != null) l.add(loss);
-        if (t.notsentBytes() >= 0) l.add(LABEL + "Queued " + (t.notsentBytes() > 0 ? YELLOW : WHITE) + size(t.notsentBytes()) + LABEL + " unsent");
-        if (d.pktInPerSec >= 0 && d.pktOutPerSec >= 0) l.add(LABEL + "Packets " + WHITE + "↑" + Math.round(d.pktOutPerSec) + " ↓" + Math.round(d.pktInPerSec) + LABEL + "/s");
-        if (d.tps >= 0) l.add(LABEL + "TPS " + tpsColor(d.tps) + f("%.1f", d.tps) + (d.mspt >= 0 ? LABEL + " MSPT " + msptColor(d.mspt) + f("%.1f", d.mspt) : ""));
+        l.add(W + "MSS " + (jumbo ? GREEN + "jumbo " : AQUA + "normal ") + N + t.sndMss() + W + "/" + N + t.rcvMss() + W + " adv " + N + t.advMss());
+        l.add(W + "Hdr " + N + f("%.2f%%", headerOverheadPct(t, d.loopback, d.ipv6)) + W + " " + N + headerBytes(t, d.ipv6) + W + "B MTU " + N + t.pmtu());
+        l.add(W + "CC " + ccColor(t) + CongestionControl.label(t.congestion()) + (t.pacingRate() > 0 ? W + " pace " + rateColored(N, W, t.pacingRate()) : ""));
+        l.add(W + "CWND " + sizeColored(GREEN, W, t.cwndBytes()) + W + " ~" + N + windowRateKBps(t) + W + " KB/s");
+        l.add(W + "Buf S:" + sizeColored(N, W, t.sndBuf()) + W + " R:" + sizeColored(N, W, t.rcvBuf()));
+        if (d.txBps >= 0 && d.rxBps >= 0) l.add(W + "Real ↑" + N + kb(d.txBps) + W + " ↓" + N + kb(d.rxBps) + W + " KB/s");
+        if (d.retxPerSec >= 0) l.add(W + "Retx " + (d.retxPerSec > 0 ? RED : GREEN) + f("%.0f", d.retxPerSec) + W + "/s lost " + (t.lost() > 0 ? RED : GREEN) + t.lost());
+        if (t.notsentBytes() >= 0) l.add(W + "Queued " + sizeColored(t.notsentBytes() > 0 ? YELLOW : GREEN, W, t.notsentBytes()) + W + " unsent");
+        if (d.pktInPerSec >= 0 && d.pktOutPerSec >= 0) l.add(W + "Packets ↑" + N + Math.round(d.pktOutPerSec) + W + " ↓" + N + Math.round(d.pktInPerSec) + W + "/s");
+        if (d.tps >= 0) l.add(W + "TPS " + tpsColor(d.tps) + f("%.1f", d.tps) + (d.mspt >= 0 ? W + " MSPT " + msptColor(d.mspt) + f("%.1f", d.mspt) + W + " ms" : ""));
         if (d.allocMBps >= 0 || d.cpuPct >= 0) {
-            l.add(LABEL + (d.allocMBps >= 0 ? "Alloc " + AQUA + f("%.0f", d.allocMBps) + LABEL + " MB/s " : "")
-                    + (d.cpuPct >= 0 ? "CPU " + pctColor(d.cpuPct) + f("%.1f%%", d.cpuPct) : ""));
+            l.add((d.allocMBps >= 0 ? W + "Alloc " + N + f("%.0f", d.allocMBps) + W + " MB/s " : "")
+                    + (d.cpuPct >= 0 ? W + "CPU " + pctColor(d.cpuPct) + f("%.1f%%", d.cpuPct) : ""));
         }
-        l.add(LABEL + "Fly " + WHITE + f("%.1f", d.speedBps) + LABEL + " b/s");
+        l.add(W + "Fly " + N + f("%.1f", d.speedBps) + W + " b/s");
         String warn = (d.sndbufCapped ? "sndbuf " : "") + (d.rwndCapped == 1 ? "rwnd" : "");
         if (!warn.isEmpty()) l.add(GOLD + "⚠ cap: " + warn.trim());
-        // 15 lines max: if a warning pushed it over, drop "Queued" (the least important)
-        if (l.size() > 15) {
-            for (int i = 0; i < l.size(); i++) if (l.get(i).startsWith(LABEL + "Queued")) { l.remove(i); break; }
+        // 15 lines max: if a warning or "Watching" pushed it over, drop the least important lines
+        String[] drop = {"Queued", "Hdr"};
+        for (int i = 0; l.size() > 15 && i < drop.length; i++) {
+            for (int j = 0; j < l.size(); j++) if (l.get(j).startsWith(W + drop[i])) { l.remove(j); break; }
         }
         return l;
     }
 
-    /** Sidebar title: NetBar, plus whose connection when watching someone else. */
+    /** Sidebar title = the verdict: "✔ Everything is alright" or "✘ Problem: RTT, jitter". */
     public static String sidebarTitle(Data d) {
-        return GOLD + "§lNetBar" + (d.watching != null ? " " + YELLOW + d.watching : "");
+        if (d.open) return GREEN + "✔ Everything is alright";
+        return RED + "✘ Problem: " + (d.failed.isEmpty() ? "recovering" : join(d.failed));
+    }
+
+    /** "1.1 MB" with the number in the value colour and the unit in the label colour. */
+    private static String sizeColored(String num, String unit, long bytes) {
+        String s = size(bytes);
+        int sp = s.lastIndexOf(' ');
+        return sp < 0 ? num + s : num + s.substring(0, sp) + unit + s.substring(sp);
+    }
+
+    private static String rateColored(String num, String unit, long bytesPerSec) {
+        String s = rate(bytesPerSec);
+        int sp = s.lastIndexOf(' ');
+        return num + s.substring(0, sp) + unit + s.substring(sp);
+    }
+
+    private static String jitterColor(long us) {
+        return us <= 20_000 ? GREEN : us <= 50_000 ? YELLOW : RED;
     }
 
     private static String verdict(Data d, boolean withReasons) {

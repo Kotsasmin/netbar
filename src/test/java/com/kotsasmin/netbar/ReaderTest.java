@@ -78,9 +78,15 @@ class ReaderTest {
             assertTrue(all.contains("Packets ↑40 ↓20/s"));
             assertTrue(all.contains("TPS 20.0 MSPT 1.2"));
             assertTrue(side.size() <= 15);
-            assertEquals("NetBar", plain(BarFormatter.sidebarTitle(d)));
-            assertEquals("✔ Everything is alright", side.get(0));
-            assertTrue(BarFormatter.sidebarLines(d).get(1).startsWith("§fRTT"), "labels are white");
+            assertEquals("✔ Everything is alright", plain(BarFormatter.sidebarTitle(d)));
+            assertTrue(side.get(0).startsWith("RTT"));
+            // labels and units are white, and no white text holds a number: all data is coloured
+            for (String line : BarFormatter.sidebarLines(d)) {
+                for (String run : line.split("(?=§)")) {
+                    if (run.startsWith("§f")) assertFalse(run.substring(2).matches(".*\\d.*"), "white data in: " + line);
+                }
+            }
+            assertTrue(plain(BarFormatter.format(BarFormatter.Mode.CLASSIC, d)).contains("| MSPT 1.2ms"));
             for (String line : side) assertTrue(line.length() <= 32, "sidebar line too long for 1.8: " + line);
             client.close().sync();
             server.close().sync();
@@ -130,7 +136,7 @@ class ReaderTest {
         long skipped = checks.stream().filter(c -> c.ok == null).count();
         assertEquals(6, skipped);
         assertTrue(side.contains("Retx 3/s lost 2"));
-        assertTrue(side.startsWith("✘ Problem: state, CC"), side);
+        assertEquals("✘ Problem: state, CC", plain(BarFormatter.sidebarTitle(d)));
     }
 
     /** IPv4/TCP with timestamps over Ethernet: (1500-1448+38)/(1500+38) = 5.9%. */
