@@ -26,13 +26,6 @@ jobs:
           chmod +x ./gradlew
           ./gradlew build
 
-      - name: Upload plugin jar
-        uses: actions/upload-artifact@v4
-        with:
-          name: NetBar-${{ github.sha }}
-          path: build/libs/NetBar-*.jar
-          if-no-files-found: error
-
       # Every build of master publishes a release named after the version in build.gradle.kts.
       # Same version again = the jar on that release is replaced, so "latest" is always the newest build.
       - name: Release
@@ -47,3 +40,12 @@ jobs:
           else
             gh release create "$tag" build/libs/NetBar-*.jar --title "NetBar $version" --target "$GITHUB_SHA" --latest --notes "NetBar $version for Paper 1.8.8 - 26.3. Drop the jar in plugins/."
           fi
+
+      - name: Upload plugin jar
+        # The account's artifact storage can fill up; the release above still has the jar.
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: NetBar-${{ github.sha }}
+          path: build/libs/NetBar-*.jar
+          if-no-files-found: error
